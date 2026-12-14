@@ -96,7 +96,7 @@ def build_landing_page(
     headlines = [
         f"{short} — {desire.capitalize()}",
         f"Finally: an answer to {pain}",
-        f"The {short} everyone's asking about",
+        f"The {short}, shown working on the real thing",
         f"Stop settling. {desire.capitalize()}.",
         f"{short}: small change, visible difference",
     ]
@@ -123,8 +123,8 @@ def build_landing_page(
                  "what we hit.")
     faq = [
         (f"Does it really help with {pain}?",
-         f"That's its whole job. The demo video shows it working in real time — "
-         "no cuts, no tricks."),
+         f"That's its whole job — and the demo video shows the real product doing "
+         "it, so you can judge for yourself."),
         ("How fast is shipping?", ship_line),
         ("What if it's not for me?",
          "Returns are accepted within the window stated below — no interrogation."),
@@ -155,8 +155,8 @@ def build_landing_page(
         "dashboard, update it, and remove it when restocked)",
         "run genuine time-boxed launch pricing: a real end date, price actually goes up "
         "after, and you say so plainly",
-        f"lean on the trend itself: the honest fact that demand is moving now (that's "
-        f"why {short} surfaced in the engine) is urgency enough",
+        "if neither of those is true, skip urgency entirely — a clear demo of the "
+        f"{short} converts without it",
     ]
 
     social_proof_slots = [

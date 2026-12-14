@@ -8,13 +8,16 @@ from typing import Optional
 
 from ..llm import LLMClient, LLMUnavailable
 from ..psychology import PsychProfile
+from .compliance import PRESENTER_RULE
 from .hooks import Hook
 
 _SYSTEM = (
     "You write short UGC ad scripts for TikTok Shop. Each script has three beats: "
     "(1) first 3 seconds — the hook, (2) middle — show the product working / a visible result, "
     "(3) CTA. Keep it natural, like one creator talking to camera. Never fabricate testimonials "
-    "or imply a result the product cannot deliver. Annotate the single emotion each script targets."
+    "or imply a result the product cannot deliver. Annotate the single emotion each script targets. "
+    + PRESENTER_RULE + " The middle beat is filmed for real with the actual product, so "
+    "describe what the camera sees, not what the presenter has experienced."
 )
 
 _SCHEMA = {
@@ -90,9 +93,9 @@ def _offline_scripts(
     short_name = product_name.split("(")[0].strip()
     desire = psych.desire
     ctas = [
-        "Tap the orange cart before it sells out.",
-        "Grab yours from the link — limited stock.",
-        "Get it now while it's still in stock.",
+        "Tap the orange cart to see today's price.",
+        "Grab yours from the link.",
+        "It's in the shop tab — go look.",
     ]
     scripts: list[UGCScript] = []
     pool = hooks or [Hook(text=f"You need the {short_name}", type="curiosity")]
@@ -103,7 +106,7 @@ def _offline_scripts(
             first_3s=f"{h.text} (creator holds up the {short_name}, close on their face)",
             middle=(
                 f"Quick demo: show the {short_name} actually working — {desire}. "
-                f"Real-time, no cuts, so it reads as genuine."
+                f"One continuous take of the real sample."
             ),
             cta=ctas[i % len(ctas)],
             emotion=psych.emotional_trigger,

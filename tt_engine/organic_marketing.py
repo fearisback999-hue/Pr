@@ -67,9 +67,10 @@ PLAYS: tuple[str, ...] = (
     "why this exists', 'watch me try it', 'the mistake everyone makes'.",
     "Reply-to-comment videos are the highest-trust format and free content: answer a "
     "real question with a new clip (also un-bottable, so it lifts a clean account).",
-    "Hook menu — the first line does the work: 'POV:…', 'Nobody tells you…', 'I "
-    "tested…so you don't have to', 'Stop [mistake] if you [goal]', 'The [thing] "
-    "everyone's gatekeeping'. The engine's hook packs are built from these.",
+    "Hook menu — the first line does the work: 'POV:…', 'Nobody tells you…', 'Stop "
+    "[mistake] if you [goal]', 'Things to know before buying [thing]'. 'I tested…so "
+    "you don't have to' works only when YOU did, on camera — an AI presenter never "
+    "has, so the engine's hook packs leave experience lines out.",
     "Trending sounds/formats give a reach boost — but only bend a trend to YOUR "
     "product; a trend that doesn't sell is just a view that doesn't convert.",
 )

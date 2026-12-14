@@ -8,13 +8,15 @@ from typing import Optional
 
 from ..llm import LLMClient, LLMUnavailable
 from ..psychology import PsychProfile
+from .compliance import PRESENTER_RULE
 
 HOOK_TYPES = ("curiosity", "problem", "shock", "transformation")
 
 _SYSTEM = (
     "You write scroll-stopping TikTok Shop ad hooks. Each hook is <= 10 words, punchy, and "
     "designed to stop a thumb in the first frame. Lead with the product's single psychological "
-    "trigger. Never fabricate testimonials or claim results the product does not deliver."
+    "trigger. Never fabricate testimonials or claim results the product does not deliver. "
+    + PRESENTER_RULE
 )
 
 _SCHEMA = {
@@ -46,34 +48,34 @@ class Hook:
 
 _TEMPLATES = {
     "curiosity": [
-        "Why is everyone obsessed with the {name}?",
-        "Nobody told me the {name} did this",
-        "The {name} hack TikTok is hiding",
-        "I didn't believe the {name} until now",
+        "Is the {name} worth it? Watch first",
+        "Most people miss what the {name} does here",
+        "The {name} trick worth knowing",
+        "Skeptical of the {name}? Watch this",
         "POV: you just found the {name}",
         "What the {name} does at 0:07 is wild",
-        "I tested the {name} so you don't have to",
-        "The {name} everyone keeps gatekeeping",
-        "Things I wish I knew before the {name}",
-        "Rating the {name} my followers made me buy",
-        "The {name} trend explained in 20 seconds",
-        "So THIS is why the {name} sold out",
-        "Answering your top {name} questions",
+        "The {name}, tested on camera",
+        "The {name} detail you'd miss in photos",
+        "Things to know before buying the {name}",
+        "The {name}: what it does, what it doesn't",
+        "The {name} explained in 20 seconds",
+        "So THIS is what the {name} does",
+        "Five questions to ask before buying the {name}",
     ],
     "problem": [
         "Still dealing with {pain}? Watch this",
-        "Fix {pain} in seconds with the {name}",
+        "{pain}? Here's what the {name} does about it",
         "If {pain} ruins your day, you need this",
-        "Tired of {pain}? The {name} changed it",
+        "Tired of {pain}? Watch the {name}",
         "Stop ignoring {pain} — try the {name}",
-        "Me before the {name}: {pain} daily",
+        "{pain}, every single day? Look at this",
         "Your {pain} isn't normal. Watch",
         "The real reason {pain} keeps happening",
-        "{pain} had me until I tried this",
+        "{pain}? This is the fix to try",
         "Nobody talks about {pain}. Let's fix it",
         "3 signs {pain} is costing you",
-        "The {name} vs my {pain}: round one",
-        "How I finally stopped {pain}",
+        "The {name} vs {pain}: live test",
+        "How to finally stop {pain}",
     ],
     "shock": [
         "Wait… the {name} actually does THAT?",
@@ -82,25 +84,25 @@ _TEMPLATES = {
         "Okay the {name} is kind of insane",
         "I was NOT ready for the {name}",
         "The {name} just did something illegal-feeling",
-        "Filming this {name} demo with zero cuts",
+        "The {name} demo, start to finish",
         "My jaw is on the floor. The {name}",
         "The {name} at full power is unreal",
         "Did the {name} just do that live?",
-        "No edits. Just the {name}. Watch",
-        "The {name} result nobody warned me about",
+        "Just the {name}, doing its thing. Watch",
+        "The {name} part nobody shows you",
         "Speechless. The {name}. That's the video",
     ],
     "transformation": [
         "From {pain} to relief with one {name}",
         "Watch the {name} change this instantly",
         "Before vs after using the {name}",
-        "30 seconds with the {name} = obsessed",
-        "The {name} gave me my evenings back",
-        "Day 1 vs day 7 with the {name}",
+        "30 seconds of the {name}. Watch",
+        "The {name}, and the time it saves",
+        "Before and after the {name}, same spot",
         "The {name} glow-up nobody expected",
-        "One week with the {name}. Look",
-        "What changed after I got the {name}",
-        "My routine before vs after the {name}",
+        "The {name} on a real mess. Look",
+        "What changes with the {name}",
+        "A routine, before vs after the {name}",
         "The {name} upgrade you can see",
         "Proof the {name} actually works",
         "Small purchase. Big difference. The {name}",

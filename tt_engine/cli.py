@@ -988,6 +988,31 @@ def cmd_restyle(args) -> int:
         return 1
 
 
+def cmd_shop(args) -> int:
+    """Make the shop: the one-time setup only you can do, or one product's listing kit."""
+    from .shop import build_listing, render_setup
+    with _db(args) as db:
+        if args.product_id:
+            kit = build_listing(db, args.product_id)
+            if kit is None:
+                print(f"no product '{args.product_id}'. Run `board` for the list.")
+                return 1
+            print(kit.render())
+            return 0
+        print(render_setup())
+        products = db.all_products()
+        if not products:
+            print("No products yet — `paste` some in, then `shop <id>` for a listing kit.")
+            return 0
+        print("## Listing kits\n")
+        for prod in products:
+            kit = build_listing(db, prod.id)
+            state = "ready to list" if kit.ready else kit.blockers[0]
+            print(f"  {prod.id:18s} {prod.name[:34]:34s} {state}")
+        print("\n`shop <id>` prints a product's full kit.")
+    return 0
+
+
 def cmd_expand(args) -> int:
     """Find products FROM a product — accessories, upgrades, companions, refills."""
     from .expand import expand, expand_all
@@ -1733,6 +1758,11 @@ def main(argv=None) -> int:
                    help="confirm the base video is YOUR footage (required)")
     p.add_argument("--confirm", action="store_true", help="spend credits and generate")
     p.set_defaults(func=cmd_restyle)
+    p = sub.add_parser("shop",
+                       help="make the shop: one-time setup, or a product's listing kit")
+    p.add_argument("product_id", nargs="?", default="",
+                   help="product id for its listing kit; omit for setup + all products")
+    p.set_defaults(func=cmd_shop)
     p = sub.add_parser("expand",
                        help="find products FROM a product (accessories, upgrades, refills)")
     p.add_argument("product_id", nargs="?", default="",

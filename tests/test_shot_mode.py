@@ -101,7 +101,10 @@ def test_general_runbook_faceless_makes_all_scenes_facefree():
     assert isinstance(rb, ProductionRunbook)
     for scene in rb.ads[0].scenes:
         assert not scene.on_camera                            # nobody talks to camera
-        assert "NO face in frame" in scene.frame.prompt
+        if scene.source == "real":                            # the filmed demo
+            assert "Hands only" in " ".join(scene.film)
+        else:
+            assert "NO face in frame" in scene.frame.prompt
 
 
 # ── the persisted toggle ────────────────────────────────────────────────────────

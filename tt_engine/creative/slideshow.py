@@ -105,11 +105,11 @@ class SlideshowPlan:
 
 _OVERLAYS = {
     "context": ("POV: you finally found it", "wait for the last slide",
-                "I was today years old", "this took me way too long to find"),
+                "you'll want to see this one", "the one worth finding"),
     "detail": ("look at the {detail}", "the quality for the price is unreal",
-               "zoom in", "this part sold me"),
-    "cta": ("link in bio before it's gone", "tap the cart, thank me later",
-            "save this for payday", "sharing before it sells out"),
+               "zoom in", "this part is the point"),
+    "cta": ("tap the cart for today's price", "tap the cart, thank me later",
+            "save this for payday", "it's in the shop tab"),
 }
 
 
@@ -198,7 +198,7 @@ def build_slideshows(
             overlay = {
                 "hook": hook,
                 "context": _pick(_OVERLAYS["context"], f"{product.id}:{i}", j + 10),
-                "demo": f"the {short}, mid-use — no filter",
+                "demo": f"the {short}, mid-use",
                 "detail": _pick(_OVERLAYS["detail"], f"{product.id}:{i}", j + 20)
                           .format(detail="stitching" if "strap" in short.lower()
                                   else "details"),

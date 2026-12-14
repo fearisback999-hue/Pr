@@ -612,6 +612,95 @@ def _how_block(step_id: str) -> str:
 _SEV_CLASS = {"critical": "KILL", "warning": "WATCH", "info": "info", "good": "TEST"}
 
 
+def page_shop(db: Database, pid: str = "") -> Optional[str]:
+    """Make the shop: the one-time setup only the operator can do, and a copy-ready
+    listing kit per product. Nothing here submits anything — you paste it in."""
+    from ..economics.calculator import FEE_RATE, MARGIN_FLOOR, MARGIN_TARGET
+    from ..shop import EXAMPLE_COMMISSION, SHOP_SETUP, build_listing
+
+    if pid:
+        kit = build_listing(db, pid)
+        if kit is None:
+            return None
+        body = [f"<h1>Listing kit — {esc(kit.product.name)}</h1>",
+                "<p class=mut>Everything that goes into the TikTok Shop listing, ready "
+                "to copy. Fill every <b>[bracket]</b> from the sample in your hands and "
+                "the supplier's spec sheet — never from a guess. A guessed fact is how "
+                "“not as described” returns start.</p>"]
+        if kit.blockers:
+            body.append("<div class='panel sev sev-critical'><p><b>Don't list yet</b></p>"
+                        + "".join(f"<p class=mut>{esc(b)}</p>" for b in kit.blockers)
+                        + "</div>")
+        body.append("<h2>Title — pick one</h2><div class=panel>"
+                    + "".join(f"<pre>{esc(t)}</pre>" for t in kit.titles)
+                    + "<p class=mut>Put the words a buyer would search for first.</p>"
+                    "</div>")
+        body.append("<h2>Selling points</h2><div class=panel><pre>"
+                    + esc("\n".join(kit.selling_points)) + "</pre></div>")
+        body.append(f"<h2>Description</h2><div class=panel><pre>{esc(kit.description)}"
+                    "</pre></div>")
+        body.append("<h2>Price</h2><div class=panel>")
+        if kit.price is None:
+            body.append("<p>No landed cost yet, so no honest price.</p><p>"
+                        + cmd_code(f"python -m tt_engine.cli add-supplier {pid} "
+                                   "--cost X --ship-cost Y --ship-days N") + "</p>")
+        else:
+            pr = kit.price
+            body.append(f"<p class=mut>Landed cost ${pr.landed:.2f} · referral fee "
+                        f"{FEE_RATE:.0%}</p>")
+            # Short labels so the table fits a phone without sideways scrolling.
+            body.append(table(
+                ["Margin", "Price", f"+{EXAMPLE_COMMISSION:.0%} to creators"],
+                [[f"Floor {MARGIN_FLOOR:.0%}", f"${pr.floor:.2f}",
+                  f"${pr.floor_with_aff:.2f}"],
+                 [f"Target {MARGIN_TARGET:.0%}", f"${pr.target:.2f}",
+                  f"${pr.target_with_aff:.2f}"]], num_cols={1, 2}))
+            body.append("".join(f"<p class=mut>• {esc(n)}</p>" for n in pr.notes))
+        body.append("</div>")
+        body.append("<h2>Photos — shoot these on the real sample</h2><div class=panel><ol>"
+                    + "".join(f"<li><b>{esc(shot)}</b> — {esc(why)}</li>"
+                              for shot, why in kit.photos)
+                    + "</ol><p class=mut>Listing video: the real demo clip from the "
+                    "production runbook — it's already shot.</p></div>")
+        body.append("<h2>Fields only you can fill</h2><div class=panel>"
+                    "<ul style='list-style:none;padding-left:4px'>"
+                    + "".join(f"<li>☐ {esc(f)}</li>" for f in kit.you_fill)
+                    + "</ul></div>")
+        if kit.flagged:
+            body.append("<div class='panel sev sev-warning'><p><b>Rewrite before "
+                        "publishing</b></p>"
+                        + "".join(f"<p class=mut>{esc(c.summary)} → “{esc(c.text)}”</p>"
+                                  for c in kit.flagged) + "</div>")
+        body.append(f"<p class=mut><a href='/product?id={esc(pid)}'>← back to the "
+                    f"product</a> · <a href='/shop'>all listings</a> · terminal: "
+                    f"<code>python -m tt_engine.cli shop {esc(pid)}</code></p>")
+        return page(f"Listing — {kit.product.name}", "".join(body), "/shop")
+
+    body = ["<h1>Shop</h1>",
+            "<p>The engine can't open the shop for you, and won't: the application is "
+            "your ID, your EIN and your bank account. What it does is draft everything "
+            "that goes <i>into</i> the shop, so you only paste and check.</p>",
+            "<h2>One-time setup — only you can do these</h2><div class=panel><ol>"]
+    body += [f"<li><b>{esc(step)}</b> — {esc(how)}</li>" for step, how in SHOP_SETUP]
+    body.append("</ol></div><h2>Listing kits</h2>")
+    products = db.all_products()
+    if not products:
+        body.append(empty_state("🏷", "No products yet. Paste a few in and each one "
+                                "gets a listing kit here.",
+                                "<a href='/search'>Add products →</a>"))
+    else:
+        rows = []
+        for prod in products:
+            kit = build_listing(db, prod.id)
+            state = ("<span class=good>ready to list</span>" if kit.ready else
+                     f"<span class=mut>{esc(kit.blockers[0])}</span>")
+            rows.append([f"<a href='/shop?id={esc(prod.id)}'>{esc(prod.name)}</a>",
+                         esc(prod.category), state])
+        body.append("<div class=panel>" + table(["Product", "Category", "Status"], rows)
+                    + "</div>")
+    return page("Shop", "".join(body), "/shop")
+
+
 def page_audit(db: Database) -> str:
     """The auditor agent: every deterministic check, ranked, with the fix command."""
     from ..agent import audit
@@ -894,6 +983,9 @@ def page_product(db: Database, pid: str) -> Optional[str]:
     body.append(f"<blockquote><b>Next:</b> {esc(step.action)}"
                 + (f"<br><code>{esc(step.command)}</code>" if step.command else "")
                 + "</blockquote>")
+    body.append(f"<p><a href='/shop?id={esc(pid)}'>🏷 Listing kit for this product →</a> "
+                "<span class=mut>title, selling points, price, photo list — ready to "
+                "paste into TikTok Shop.</span></p>")
 
     sr = pipeline.score_stored(db, pid)
     if sr is not None:
@@ -2072,6 +2164,12 @@ class Handler(BaseHTTPRequestHandler):
                     if jid.isdigit():
                         db.update_restyle_job(int(jid), status="approved")
                     return self._redirect(f"/restyle?id={jid}")
+                elif url.path == "/shop":
+                    pid = (q.get("id") or [""])[0]
+                    html = page_shop(db, pid)
+                    if html is None:
+                        return self._send(404, page("Not found",
+                                                    f"<h1>No product {esc(pid)}</h1>"))
                 elif url.path == "/profit":
                     html = page_profit(db)
                 elif url.path == "/catalog":

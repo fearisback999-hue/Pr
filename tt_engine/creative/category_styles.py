@@ -95,10 +95,10 @@ _register(CategoryStyle(
     key="electronics", label="Gadgets & tech",
     hook_templates=(
         ("curiosity", "Settings your {name} is hiding"),
-        ("curiosity", "Unboxing the {name} nobody shut up about"),
+        ("curiosity", "Unboxing the {name}, every piece"),
         ("shock", "The {name} feature nobody mentions"),
         ("problem", "{pain}? The {name} setup takes a minute"),
-        ("transformation", "A week with the {name}. Verdict"),
+        ("transformation", "Every feature of the {name}, one by one"),
         ("shock", "Okay, the {name} at full power"),
     ),
     demo_grammar="hands-on function demo: press the thing, show the response in "
@@ -116,11 +116,11 @@ _register(CategoryStyle(
     key="beauty", label="Beauty & skincare",
     hook_templates=(
         ("curiosity", "The {name} texture up close"),
-        ("curiosity", "My shelf before the {name}"),
-        ("problem", "{pain}? Here's my honest routine"),
+        ("curiosity", "The {name}, swatched up close"),
+        ("problem", "{pain}? A simple routine with the {name}"),
         ("curiosity", "How the {name} actually applies"),
         ("shock", "The {name} ingredient list, read aloud"),
-        ("curiosity", "AM routine feat. the {name}"),
+        ("curiosity", "An AM routine with the {name}"),
     ),
     demo_grammar="application ritual: texture close-up, the actual apply motion, "
                  "where it sits in the routine — NEVER a before/after claim",
@@ -137,9 +137,9 @@ _register(CategoryStyle(
 _register(CategoryStyle(
     key="pet", label="Pet products",
     hook_templates=(
-        ("curiosity", "My dog's reaction to the {name}"),
-        ("problem", "{pain}? Vet suggested trying this"),
-        ("curiosity", "Unboxing the {name} with my dog"),
+        ("curiosity", "Watch a dog try the {name}"),
+        ("problem", "{pain}? Here's what the {name} does"),
+        ("curiosity", "Unboxing the {name}"),
         ("curiosity", "Fitting the {name} the right way"),
         ("shock", "The {name} sizing nobody explains"),
         ("curiosity", "What's actually inside the {name}"),
@@ -159,11 +159,11 @@ _register(CategoryStyle(
 _register(CategoryStyle(
     key="home", label="Home & kitchen",
     hook_templates=(
-        ("problem", "My {pain} corner, finally handled"),
-        ("curiosity", "The {name} everyone's kitchen is missing"),
+        ("problem", "That {pain} corner, handled"),
+        ("curiosity", "The {name} for a kitchen like this"),
         ("transformation", "Sunday reset feat. the {name}"),
         ("shock", "The {name} did this in one pass"),
-        ("curiosity", "Rating my {name} after 30 days"),
+        ("curiosity", "The {name}, tested on a real mess"),
         ("problem", "Renters: the {name} needs no drilling"),
     ),
     demo_grammar="the reset: start from the real mess, use it in real time, end at "
@@ -180,12 +180,12 @@ _register(CategoryStyle(
 _register(CategoryStyle(
     key="hobby", label="Hobby & craft tools",
     hook_templates=(
-        ("curiosity", "The {name} serious hobbyists gatekeep"),
+        ("curiosity", "The {name}, up close"),
         ("curiosity", "Watch the {name} do one pass"),
         ("shock", "The {name} sound is so satisfying"),
         ("problem", "{pain}? Your tool is the problem"),
-        ("transformation", "First try with the {name} vs now"),
-        ("curiosity", "What's in my kit: the {name}"),
+        ("transformation", "The {name}, first try. Watch"),
+        ("curiosity", "What's in the kit: the {name}"),
     ),
     demo_grammar="process ASMR: the tool doing its one job in real time, close on "
                  "the workpiece, the sound left in — skill plus tool, no shortcuts",
@@ -205,8 +205,8 @@ _register(CategoryStyle(
         ("curiosity", "What fits in the {name}"),
         ("transformation", "Outfit, then the {name} on"),
         ("shock", "The {name} stitching up close"),
-        ("problem", "Cheap ones break. The {name} won't"),
-        ("curiosity", "Six months with the {name}. Look"),
+        ("problem", "Cheap ones break. Check the {name}'s build"),
+        ("curiosity", "The {name}: seams, zips, stitching"),
     ),
     demo_grammar="on-body styling: put it on, rotate it in the light, pair it with "
                  "the outfit, show the wear points honestly",
@@ -222,9 +222,9 @@ _register(CategoryStyle(
 _register(CategoryStyle(
     key="toys", label="Toys & games",
     hook_templates=(
-        ("curiosity", "The {name} that ended screen time"),
+        ("curiosity", "A screen-free afternoon idea: the {name}"),
         ("curiosity", "Gift idea: the {name}, wrapped"),
-        ("shock", "The {name} kept them busy HOURS"),
+        ("shock", "Setting up the {name} for a rainy day"),
         ("problem", "Rainy day? The {name} delivers"),
         ("curiosity", "Setting up the {name} in real time"),
         ("transformation", "Boredom, then the {name}"),
@@ -242,11 +242,11 @@ _register(CategoryStyle(
 _register(CategoryStyle(
     key="wellness", label="Wellness & routine",
     hook_templates=(
-        ("curiosity", "Where the {name} fits my day"),
-        ("curiosity", "The {name} habit, week one"),
-        ("problem", "{pain}? Here's my honest setup"),
+        ("curiosity", "Where the {name} fits in a day"),
+        ("curiosity", "Starting a {name} habit"),
+        ("problem", "{pain}? A simple {name} setup"),
         ("curiosity", "What's actually in the {name}"),
-        ("curiosity", "My wind-down feat. the {name}"),
+        ("curiosity", "A wind-down with the {name}"),
         ("shock", "Reading the {name} label out loud"),
     ),
     demo_grammar="routine placement: where it lives, when it's used, what the habit "

@@ -24,18 +24,18 @@ from .scripts import UGCScript, generate_scripts
 _SCENARIOS = [
     "Unboxing with zero commentary — let the product speak",
     "Day-in-the-life where the product solves {pain} mid-video",
-    "Before/after split screen, same lighting, no cuts",
-    "First-time reaction, filmed by a friend",
+    "Before/after split screen, same lighting, filmed for real",
+    "First-time reaction — a real person, filmed by a friend",
     "POV: your {audience_word} discovers it in your room",
-    "3 things I didn't expect about it",
-    "Replying to a hater comment with a live demo",
-    "The 'I bought it so you don't have to' review",
+    "3 things to know before buying it",
+    "Replying to a real comment with a demo",
+    "The honest pros-and-cons rundown",
     "Speed-run: problem to solved in under 15 seconds",
     "Comparison: the generic one vs this one, side by side",
     "ASMR: just the sounds of using it, close mic",
-    "Storytime voiceover over b-roll of the product in use",
+    "Explainer voiceover over b-roll of the product in use",
     "Duet-bait: 'show me yours' challenge format",
-    "Gift reveal: filming their genuine reaction",
+    "Gift reveal: a real gift, a real reaction",
 ]
 _ANGLES = ["played for {trigger}", "angled at '{desire}'",
            "opening on '{pain}'", "as identity content ({identity})"]
@@ -69,8 +69,8 @@ def ugc_concepts(product: models.Product, psych: PsychProfile, n: int = 50) -> l
 
 # ── CTA variations ───────────────────────────────────────────────────────────────
 _PAID_CTAS = [
-    "Tap the orange cart before it sells out.",
-    "Grab yours from the link — stock is moving.",
+    "Tap the orange cart to see today's price.",
+    "Grab yours from the link.",
     "The cart button is right there. You know what to do.",
     "Get it now — link on screen.",
     "Orange cart. Two taps. Done.",
@@ -84,12 +84,12 @@ _ORGANIC_CTAS = [
     "It's linked in my shop if you're curious.",
     "Comment 'link' and I'll reply.",
     "Save this for when you need it.",
-    "Follow for the one-week update.",
+    "Follow for part 2.",
     "Send this to someone who needs it.",
     "It's in my showcase — no pressure.",
     "Part 2 tomorrow if this hits 1k saves.",
     "Duet me with yours when it arrives.",
-    "Genuinely just sharing — find it in my shop tab.",
+    "It's in my shop tab if you want one.",
     "Bookmark this. You'll want it later.",
 ]
 
@@ -101,26 +101,26 @@ def cta_variations(n: int = 20) -> list[str]:
 
 # ── captions + hashtags ─────────────────────────────────────────────────────────
 _CAPTION_TEMPLATES = [
-    "I was today years old when I found the {name}",
+    "Meet the {name}",
     "The {name} understood the assignment",
-    "Not me buying a {name} at 2am… no regrets",
+    "The {name}, in 30 seconds",
     "{pain}? Not anymore.",
-    "My {trigger} purchase of the year",
+    "Your {trigger} pick of the year?",
     "If you know, you know. {name}.",
     "This is your sign to fix {pain}",
     "Adding the {name} to your cart is self-care",
-    "The {name} review nobody asked for (you're welcome)",
-    "POV: the {name} actually delivered",
-    "Day 7 with the {name}. Still obsessed.",
+    "The {name} rundown nobody asked for (you're welcome)",
+    "POV: the {name} does what it says",
+    "Close-up on the {name}. Look.",
     "Normalize solving {pain} in 30 seconds",
-    "The {name} > everything else I tried",
+    "The {name} vs the usual fix",
     "Tell me you have a {name} without telling me",
-    "Me gatekeeping the {name}: not anymore",
+    "Sharing the {name} — it's in the shop",
     "It's the {name} for me",
-    "Rating my {name}: 10/10 would panic-buy again",
+    "The {name}, explained in one clip",
     "The {name} was NOT supposed to be this good",
     "Little-known {name}, big difference",
-    "Started as an impulse buy. Now it's a lifestyle. {name}.",
+    "Small buy, real difference: the {name}",
 ]
 
 
@@ -166,12 +166,12 @@ def storyboard(script: UGCScript) -> list[str]:
 def voiceover_lines(product: models.Product, psych: PsychProfile, n: int = 8) -> list[str]:
     short = product.name.split("(")[0].strip()
     return [
-        f"Okay so I finally tried the {short} everyone's talking about.",
+        f"Okay, so this is the {short}, up close.",
         f"If {psych.pain_point.split(',')[0].lower()} is your daily reality — watch this.",
-        "No script, no cuts. Just watch what happens.",
+        "Just watch what happens.",
         f"This is the part that got me — {psych.desire.split(',')[0].lower()}.",
-        "I genuinely didn't expect it to work this fast.",
-        f"It's the {psych.emotional_trigger} for me.",
+        "Watch how fast that is.",
+        f"Short version: it's the {psych.emotional_trigger}.",
         "You can see the difference. I'm not narrating it — look.",
         "Anyway. It's in my shop tab. Do with that what you will.",
     ][:n]

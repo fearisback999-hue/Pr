@@ -471,7 +471,8 @@ SECTIONS = [
      [("Profit", "/profit"), ("Budget", "/budget"), ("Ads", "/advertising"),
       ("Organic", "/organic")]),
     ("start", "Start", "🚩", "Do it in order",
-     [("Launch", "/launch"), ("Playbook", "/playbook"), ("Ask", "/assistant")]),
+     [("Launch", "/launch"), ("Shop", "/shop"), ("Playbook", "/playbook"),
+      ("Ask", "/assistant")]),
 ]
 
 # Flat view — callers and tests reason about "is this page reachable from the nav".

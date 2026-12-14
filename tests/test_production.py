@@ -88,10 +88,10 @@ def test_runbook_one_room_per_ad():
     p = load_persona()
     envs = {s["environment"] for s in realism.SETTINGS.values()}
     for ad in rb.ads:
-        # Every scene frame in one ad names the SAME room.
+        # Every GENERATED scene frame in one ad names the SAME room.
         rooms_in_ad = [next(e for e in envs if e in sc.frame.prompt)
-                       for sc in ad.scenes]
-        assert len(set(rooms_in_ad)) == 1
+                       for sc in ad.scenes if sc.source == "ai"]
+        assert len(rooms_in_ad) == 2 and len(set(rooms_in_ad)) == 1
 
 
 def test_runbook_beats_map_to_talk_demo_talk():
@@ -130,3 +130,37 @@ def test_runbook_without_persona_still_works(tmp_path):
     ip = aip(persona=None)
     assert "iPhone 15 Pro" in ip.prompt
     assert ip.kind == "actor"
+
+
+# ── hybrid: the demo is real footage ────────────────────────────────────────────
+def test_demo_beat_is_real_footage_not_a_generation():
+    product = _product()
+    rb = build_runbook(product, _pack(product), n_ads=2)
+    for ad in rb.ads:
+        hook, demo, cta = ad.scenes
+        assert hook.source == cta.source == "ai"
+        assert demo.source == "real"
+        assert demo.frame is None and demo.video == ""   # nothing to generate
+        card = " ".join(demo.film)
+        assert "Film:" in card and "lock focus and exposure" in card
+        assert "must actually do" in card                # the footage is the claim
+        assert "restyle" in card                         # room-matching path
+
+
+def test_demo_card_matches_the_ads_light():
+    product = _product()
+    rb = build_runbook(product, _pack(product), n_ads=3)
+    for ad in rb.ads:
+        hook, demo, _ = ad.scenes
+        lights = [s["lighting"] for s in realism.SETTINGS.values()
+                  if s["environment"] in hook.frame.prompt]
+        assert len(lights) == 1
+        assert lights[0] in " ".join(demo.film)
+
+
+def test_runbook_render_explains_the_hybrid_cut():
+    product = _product()
+    text = build_runbook(product, _pack(product), n_ads=1).render()
+    assert "REAL footage — film this yourself" in text
+    assert "AI hook → YOUR real demo → AI CTA" in text
+    assert text.count("Animate (Seedance") == 2          # hook + CTA only
