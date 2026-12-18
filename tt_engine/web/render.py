@@ -462,14 +462,15 @@ _JS = r"""
 #   START   — what do I do first?      (the ordered checklists)
 SECTIONS = [
     ("engine", "Engine", "🔍", "Find and pick the product",
-     [("Overview", "/"), ("How it works", "/how"), ("Catalog", "/catalog"),
-      ("Search", "/search"), ("Ideas", "/ideas"), ("Audit", "/audit")]),
+     [("Overview", "/"), ("How it works", "/how"), ("Research", "/research"),
+      ("Catalog", "/catalog"), ("Search", "/search"), ("Ideas", "/ideas"),
+      ("Audit", "/audit")]),
     ("studio", "Studio", "🎬", "Make the videos",
      [("Actors", "/actors"), ("Restyle", "/restyle"), ("Styles", "/styles"),
       ("Creators", "/creators")]),
     ("money", "Money", "💵", "See what it earns",
-     [("Profit", "/profit"), ("Budget", "/budget"), ("Ads", "/advertising"),
-      ("Organic", "/organic")]),
+     [("Performance", "/performance"), ("Profit", "/profit"), ("Budget", "/budget"),
+      ("Ads", "/advertising"), ("Organic", "/organic")]),
     ("start", "Start", "🚩", "Do it in order",
      [("Launch", "/launch"), ("Shop", "/shop"), ("Playbook", "/playbook"),
       ("Ask", "/assistant")]),
@@ -621,8 +622,11 @@ def cmd_code(command: str) -> str:
     return f"<code class=cmdline>{esc(command)}</code>"
 
 
-def chip(verdict: str) -> str:
-    cls = verdict if verdict in ("TEST", "WATCH", "KILL") else "info"
+def chip(verdict: str, tone: str = "") -> str:
+    """A verdict pill. `tone` borrows a colour (TEST green, WATCH amber, KILL red) for
+    labels that aren't one of those three words, e.g. "SKIP" or "KEEP TESTING"."""
+    cls = tone or verdict
+    cls = cls if cls in ("TEST", "WATCH", "KILL") else "info"
     return f'<span class="chip {cls}">{esc(verdict)}</span>'
 
 

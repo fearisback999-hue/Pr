@@ -273,7 +273,9 @@ KNOWLEDGE: dict[str, str] = {
     "data_sources": (
         "Data sources: CSV exports + official APIs only. The engine will not scrape "
         "TikTok/Amazon/Meta/Reddit etc. — ToS-prohibited and it's the repo's founding "
-        "guardrail. Kalodata/EchoTik API adapters are ready for keys in feeds/."
+        "guardrail. The Kalodata/EchoTik API adapters aren't connected (paid, "
+        "contract-only APIs), so export their CSV and `import-csv` it. Their numbers are "
+        "third-party estimates and the engine labels them that way."
     ),
 }
 

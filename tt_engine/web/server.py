@@ -9,6 +9,8 @@ deliberate CLI step — a browser tab must never be one accidental click away fr
 
 from __future__ import annotations
 
+import re
+
 from datetime import date as _date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1579,6 +1581,242 @@ def page_styles(db: Database) -> str:
     return page("Category styles", "".join(body), "/styles")
 
 
+# ── Performance and research: judged on contribution profit, never on views ─────
+_DECISION_TONE = {"kill": "KILL", "fix": "WATCH", "watch": "info", "scale": "TEST"}
+_VERDICT_TONE = {"TEST": "TEST", "WATCH": "WATCH", "FIX FIRST": "WATCH", "SKIP": "KILL"}
+
+
+def _usd(v: Optional[float]) -> str:
+    if v is None:
+        return "—"
+    return f"-${-v:,.2f}" if v < 0 else f"${v:,.2f}"
+
+
+def _rate(v: Optional[float], digits: int = 1) -> str:
+    return "—" if v is None else f"{v * 100:.{digits}f}%"
+
+
+def _signed(v: Optional[float]) -> str:
+    """Profit in green when it's positive, red when it isn't."""
+    if v is None:
+        return "<span class=mut>unknown</span>"
+    return f"<span class={'good' if v > 0 else 'bad'}>{esc(_usd(v))}</span>"
+
+
+def _count(v: Optional[float]) -> str:
+    return "—" if v is None else f"{v:,.0f}"
+
+
+def _ratio(v: Optional[float]) -> str:
+    return "—" if v is None or v == float("inf") else f"{v:.2f}"
+
+
+def _inline(text: str) -> str:
+    """Escape, then show the `backticked` commands the engine writes as code."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(text))
+
+
+def page_performance(db: Database, today: Optional[str] = None) -> str:
+    from ..performance.learning import learn
+    from ..performance.ledger import ACTIVE_DAYS, kpis, portfolio
+    results = portfolio(db)
+    body = ["<h1>Performance</h1>",
+            "<p class=mut>Every product and every video is judged on contribution profit: "
+            "the revenue left after product cost, TikTok's fees, creator commission and "
+            "refunds, minus what the ads cost. Views and likes don't count until they "
+            "turn into orders that pay.</p>"]
+    if not results:
+        body.append(empty_state(
+            "📈", "No ad results yet. In Ads Manager, export the GMV Max creative report "
+                  "as CSV and import it here. Put each video's brief id (like "
+                  "<code>P-XXXX-C01-H1</code>) in its title so results link back to the "
+                  "concept that made it.",
+            cmd_code("python -m tt_engine.cli import-ads report.csv --product P-XXXX")))
+        body.append("<p class=mut>Or log a day by hand: "
+                    + cmd_code("python -m tt_engine.cli log-test P-XXXX --spend 20 "
+                               "--revenue 70 --orders 2")
+                    + "</p>")
+        return page("Performance", "".join(body), "/performance")
+
+    k = kpis(results, today)
+    f = k.funnel
+    body.append("<div class=kpis>"
+                + kpi(_usd(k.contribution), "contribution profit")
+                + kpi(_usd(f.spend), "ad spend")
+                + kpi(_usd(f.revenue), "revenue")
+                + kpi(_ratio(f.roas), "ROAS")
+                + kpi(_usd(f.cpa), f"cost per order · {_count(f.orders)} orders")
+                + "</div>")
+    body.append("<div class=kpis>"
+                + kpi(str(k.products_tested), "products tested")
+                + kpi(str(k.active_campaigns), f"active (spend in last {ACTIVE_DAYS} days)")
+                + kpi(_rate(f.ctr, 2), "click-through rate")
+                + kpi(_rate(f.cvr), "conversion rate")
+                + kpi(_rate(k.refund_rate), "refund rate")
+                + "</div>")
+    if k.unknown_economics:
+        body.append(f"<p class=warn>{k.unknown_economics} product(s) have no landed cost, "
+                    "so their profit can't be judged and isn't in the total. Add a "
+                    "supplier quote: "
+                    + cmd_code("python -m tt_engine.cli add-supplier P-XXXX --cost 9 "
+                               "--ship-cost 2 --ship-days 5") + "</p>")
+
+    rows = []
+    for r in results:
+        p = r.product
+        rows.append([
+            f"<a href='/research?id={esc(p.id)}'>{esc(p.name)}</a>"
+            f"<br><span class=mut>{esc(p.id)}</span>",
+            chip(r.decision.label, _DECISION_TONE.get(r.decision.decision, "")),
+            esc(_usd(r.funnel.spend)), esc(_count(r.funnel.orders)),
+            esc(_ratio(r.funnel.roas)), esc(_ratio(r.breakeven)),
+            _signed(r.contribution),
+            _inline("; ".join(r.decision.reasons)),
+        ])
+    body.append("<h2>Products</h2><div class=panel>"
+                + table(["Product", "Call", "Spend", "Orders", "ROAS", "Break-even",
+                         "Profit", "Why"], rows, num_cols={2, 3, 4, 5, 6})
+                + "<p class=mut>Break-even ROAS is the revenue per ad dollar where profit is "
+                  "zero after cost, fees, commission and refunds. Below it, every sale "
+                  "loses money however good the views look.</p></div>")
+
+    body.append("<h2>Best videos</h2><div class=panel>")
+    if k.best_videos:
+        vrows = []
+        for r, v in k.best_videos:
+            vrows.append([
+                f"<b>{esc(v.creative.id)}</b><br><span class=mut>{esc(v.label)}</span>",
+                esc(_usd(v.funnel.spend)),
+                esc(_count(v.funnel.orders)), esc(_rate(v.funnel.ctr, 2)),
+                esc(_ratio(v.funnel.roas)), _signed(v.contribution),
+                chip(v.decision.label, _DECISION_TONE.get(v.decision.decision, "")),
+            ])
+        body.append(table(["Video", "Spend", "Orders", "CTR", "ROAS", "Profit", "Call"],
+                          vrows, num_cols={1, 2, 3, 4, 5}))
+    else:
+        body.append("<p class=mut>No video has enough spend or an order yet to rank.</p>")
+    body.append("<p class=mut>Every video for one product: "
+                + cmd_code("python -m tt_engine.cli videos P-XXXX") + "</p></div>")
+
+    lessons = learn(db, results=results)
+    body.append("<h2>What's working</h2><div class=panel>")
+    best = [(key, lessons.best(key)) for key in ("style", "hook_type", "angle", "presenter")]
+    best = [(key, s) for key, s in best if s is not None]
+    if best:
+        body.append(table(["Choice", "Best so far", "Evidence"], [
+            [esc(key.replace("_", " ")), f"<b>{esc(s.value)}</b>", esc(s.line)]
+            for key, s in best]))
+        body.append("<p class=mut>Small samples are pulled toward your average, so one "
+                    "lucky video can't crown a style. Ranked on profit per $100 of spend, "
+                    "never on views.</p>")
+    else:
+        body.append("<p class=mut>Not enough tagged results to say yet (each choice needs "
+                    "$50+ of spend before it counts). Briefs from "
+                    + cmd_code("python -m tt_engine.cli concepts P-XXXX --save")
+                    + " are tagged already.</p>")
+    body.append("</div>")
+    body.append("<p class=mut><b>Recommendations only.</b> The engine never changes "
+                "budgets, campaigns or listings. You make every change yourself in Ads "
+                "Manager and Seller Center.</p>")
+    return page("Performance", "".join(body), "/performance")
+
+
+def _dossier_html(d) -> str:
+    p = d.product
+    tone = _VERDICT_TONE.get(d.verdict, "")
+    out = [f"<h1>{esc(p.name)}</h1>",
+           f"<p>{chip(d.verdict, tone)} <b>{d.score:.0f}/100</b> · "
+           f"{_inline(d.verdict_reason)}</p>"]
+    if d.confidence:
+        out.append(f"<p class=mut>Data quality: {_inline(d.confidence)}</p>")
+    if d.popular_not_profitable:
+        out.append("<p class=warn><b>Popular, not profitable.</b> It sells, but at this "
+                   "cost and price it doesn't leave enough after fees, commission and "
+                   "refunds. More views won't fix the margin.</p>")
+    rows = [[str(c.n), esc(c.name), esc(c.mark.strip()), esc(c.source), _inline(c.evidence)]
+            for c in d.criteria]
+    out.append("<h2>The 12 criteria</h2><div class=panel>"
+               + table(["#", "Criterion", "Points", "Source", "Evidence"], rows,
+                       num_cols={0, 2})
+               + f"<p class=mut>Verified: {d.verified_points:.0f} of {d.score:.0f} points "
+                 "rest on your own numbers (quotes, prices, measured results). The rest "
+                 "are estimates.</p></div>")
+    facts = [("Estimated demand", d.demand), ("Competition", d.competition),
+             ("Profit margin", d.margin), ("Selling price", d.price),
+             ("Sourcing cost", d.sourcing), ("Target audience", d.audience)]
+    out.append("<h2>The numbers</h2><div class=panel>"
+               + table(["Output", "Value and source"],
+                       [[esc(k), _inline(v or "—")] for k, v in facts]) + "</div>")
+
+    def bullets(title: str, items: list[str], empty: str) -> str:
+        inner = ("<ul>" + "".join(f"<li>{_inline(i)}</li>" for i in items) + "</ul>"
+                 if items else f"<p class=mut>{empty}</p>")
+        return f"<div class=panel><p class=label>{esc(title)}</p>{inner}</div>"
+
+    out.append(bullets("Advertising angles", d.angles,
+                       f"None on file. Add the product's facts with "
+                       f"<code>concepts {esc(p.id)} --problem ...</code>"))
+    out.append(bullets("Video hooks to test", [f"“{h}”" for h in d.hooks], "None yet."))
+    out.append(bullets("Main competitors", d.competitors,
+                       f"None noted. Log one with <code>teardown {esc(p.id)} ...</code>"))
+    out.append(bullets("Risks", d.risks, "None found in the data on file."))
+    out.append("<p class=mut>Product page: "
+               f"<a href='/product?id={esc(p.id)}'>{esc(p.id)}</a> · all products: "
+               "<a href='/research'>Research</a></p>")
+    return "".join(out)
+
+
+def page_research(db: Database, pid: str = "") -> Optional[str]:
+    from ..research.dossier import all_dossiers, build_dossier
+    if pid:
+        d = build_dossier(db, pid)
+        if d is None:
+            return None
+        return page(f"Research · {d.product.name}", _dossier_html(d), "/research")
+
+    ds = all_dossiers(db)
+    body = ["<h1>Research</h1>",
+            "<p class=mut>Products ranked from strongest to weakest opportunity on the 12 "
+            "research criteria. The goal is products worth testing, not the ones that are "
+            "most viral: a product has to leave contribution profit after its cost, "
+            "fees, commission and refunds. <b>Verified</b> is how many of the points rest "
+            "on your own numbers (quotes, prices, measured results). Market data from "
+            "research tools is a third-party estimate.</p>"]
+    if not ds:
+        body.append(empty_state(
+            "🔍", "No products yet. Import a research export (Kalodata, FastMoss or "
+                  "EchoTik CSV) or paste a few in.",
+            cmd_code("python -m tt_engine.cli import-csv exports/kalodata.csv")))
+        return page("Research", "".join(body), "/research")
+
+    counts: dict[str, int] = {}
+    for d in ds:
+        counts[d.verdict] = counts.get(d.verdict, 0) + 1
+    body.append("<div class=kpis>"
+                + "".join(kpi(str(counts[v]), v.lower())
+                          for v in ("TEST", "WATCH", "FIX FIRST", "SKIP", "NO DATA")
+                          if counts.get(v))
+                + "</div>")
+    rows = []
+    for i, d in enumerate(ds, start=1):
+        p = d.product
+        cm = "—" if d.contribution_margin is None else f"{d.contribution_margin:.0%}"
+        flag = (" <span class=warn>· popular, not profitable</span>"
+                if d.popular_not_profitable else "")
+        rows.append([str(i), chip(d.verdict, _VERDICT_TONE.get(d.verdict, "")),
+                     f"<a href='/research?id={esc(p.id)}'>{esc(p.name)}</a>{flag}"
+                     f"<br><span class=mut>{esc(p.id)}</span>",
+                     f"{d.score:.1f}", f"{d.verified_points:.1f}", cm,
+                     _inline(d.verdict_reason)])
+    body.append("<div class=panel>"
+                + table(["#", "Verdict", "Product", "Score", "Verified", "Margin", "Why"],
+                        rows, num_cols={0, 3, 4, 5})
+                + "<p class=mut>Margin is contribution margin: what's left of the price "
+                  "after product cost, fees, commission and refunds, before ads. "
+                  "Click a product for its full dossier.</p></div>")
+    return page("Research", "".join(body), "/research")
+
+
 def page_advertising(db: Database) -> str:
     body = ["<h1>Advertising</h1>"]
 
@@ -2167,6 +2405,14 @@ class Handler(BaseHTTPRequestHandler):
                                                     f"<h1>No product {esc(pid)}</h1>"))
                 elif url.path == "/profit":
                     html = page_profit(db)
+                elif url.path == "/performance":
+                    html = page_performance(db)
+                elif url.path == "/research":
+                    pid = (q.get("id") or [""])[0]
+                    html = page_research(db, pid)
+                    if html is None:
+                        return self._send(404, page("Not found",
+                                                    f"<h1>No product {esc(pid)}</h1>"))
                 elif url.path == "/catalog":
                     html = page_catalog(db, (q.get("category") or [""])[0])
                 elif url.path == "/audit":

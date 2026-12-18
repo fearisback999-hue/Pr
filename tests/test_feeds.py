@@ -38,3 +38,35 @@ def test_vendor_feeds_fail_loud_without_keys():
         KalodataFeed(api_key="").fetch()
     with pytest.raises(RuntimeError):
         EchoTikFeed(api_key="").fetch()
+
+
+def test_vendor_feeds_refuse_even_with_a_key_and_point_to_csv():
+    """No guessed endpoints: with or without a key, the stubs say what to do instead."""
+    from tt_engine.feeds import FeedNotConnected
+    for feed in (KalodataFeed(api_key="dummy"), EchoTikFeed(api_key="dummy"),
+                 KalodataFeed(api_key=""), EchoTikFeed(api_key="")):
+        with pytest.raises(FeedNotConnected) as e:
+            feed.fetch()
+        assert "import-csv" in str(e.value)
+        assert "third-party estimate" in str(e.value)
+
+
+def test_vendor_feed_modules_contain_no_guessed_urls():
+    import inspect
+
+    from tt_engine.feeds import echotik, kalodata
+    for mod in (kalodata, echotik):
+        src = inspect.getsource(mod)
+        assert "http://" not in src and "https://" not in src, mod.__name__
+
+
+def test_cli_turns_an_unconnected_feed_into_a_clear_error(tmp_path, monkeypatch, capsys):
+    from tt_engine import cli, pipeline
+    from tt_engine.feeds import FeedNotConnected
+
+    def refuse(*a, **k):
+        raise FeedNotConnected("not connected; use import-csv")
+    monkeypatch.setattr(pipeline, "daily", refuse)
+    rc = cli.main(["--db", str(tmp_path / "f.db"), "daily"])
+    assert rc == 2
+    assert "import-csv" in capsys.readouterr().err

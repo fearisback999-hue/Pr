@@ -222,7 +222,9 @@ def kpis(results: Sequence[ProductResult], today: Optional[str] = None,
 
 
 def _money(v: Optional[float]) -> str:
-    return "—" if v is None else f"${v:,.2f}"
+    if v is None:
+        return "—"
+    return f"-${-v:,.2f}" if v < 0 else f"${v:,.2f}"
 
 
 def _pct(v: Optional[float], digits: int = 1) -> str:

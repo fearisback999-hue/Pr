@@ -8,6 +8,19 @@ from typing import Optional
 from ..db import models
 
 
+class FeedNotConnected(RuntimeError):
+    """A vendor feed with no working adapter. The message says what to do instead."""
+
+
+def csv_fallback(vendor: str, source: str = "generic") -> str:
+    return (f"Until then, export the product list from {vendor}'s web app as CSV and "
+            f"import it: python -m tt_engine.cli import-csv <file.csv> --source {source} "
+            f"(add --map \"Their Column=field\" for a header it doesn't recognize). Its "
+            f"sales numbers are {vendor}'s estimates, and the engine labels them "
+            f"third-party estimates. To run without it, leave TT_PRIMARY_FEED unset "
+            f"(or set it to mock).")
+
+
 @dataclass
 class FeedRecord:
     """One product plus its daily metric time series, as returned by a feed."""

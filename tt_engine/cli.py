@@ -2321,7 +2321,12 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_playbook_uncheck)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    from .feeds import FeedNotConnected
+    try:
+        return args.func(args)
+    except FeedNotConnected as e:      # a research feed with no adapter: say what to do
+        print(f"error: {e}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

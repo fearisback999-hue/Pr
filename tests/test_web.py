@@ -365,3 +365,69 @@ def test_launch_page_surfaces_unrecovered_paid_jobs(tmp_path):
 def test_launch_is_in_the_nav():
     from tt_engine.web.render import _NAV
     assert ("Launch", "/launch") in _NAV
+
+
+# ── Performance and research: judged on contribution profit, never on views ───────
+_ADS_CSV = """Date,Video ID,Video title,Cost,Impressions,Clicks,SKU orders,Gross revenue
+2026-12-15,7301,P-SOURDOUGHLAME-C01-H1 fit check,25.00,4100,62,2,69.98
+2026-12-16,7302,unboxing first look,18.50,3000,21,0,0
+2026-12-17,7303,comparison,41.00,6100,120,4,139.96
+"""
+
+
+def test_performance_page_without_results_says_how_to_start(server):
+    status, body = _get(server, "/performance")
+    assert status == 200
+    assert "No ad results yet" in body and "import-ads" in body
+    assert "contribution profit" in body
+
+
+def test_performance_page_judges_products_and_videos_on_profit(tmp_path):
+    from tt_engine.performance.ads_import import import_ads_csv
+    from tt_engine.web.server import page_performance
+    csv = tmp_path / "ads.csv"
+    csv.write_text(_ADS_CSV)
+    with Database(str(tmp_path / "w.db")) as db:
+        seed.seed_sample(db)
+        pipeline.daily(db)
+        import_ads_csv(db, str(csv), product_id="P-SOURDOUGHLAME")
+        html = page_performance(db, today="2026-12-18")
+    for label in ("contribution profit", "ad spend", "revenue", "ROAS", "cost per order",
+                  "products tested", "click-through rate", "conversion rate",
+                  "refund rate"):
+        assert label in html, f"missing KPI {label}"
+    assert "$84.50" in html                       # summed spend
+    assert "Best videos" in html and "P-SOURDOUGHLAME-V7303" in html
+    assert "-$18.50" in html                      # a losing video reads as a loss
+    assert 'class="chip KILL"' in html or 'class="chip WATCH"' in html
+    assert "Break-even" in html and "never changes budgets" in html
+
+
+def test_research_page_ranks_worth_testing_first(server):
+    status, body = _get(server, "/research")
+    assert status == 200
+    assert 'class="chip TEST"' in body
+    assert 'class="chip KILL"' in body            # SKIP borrows the red tone
+    assert body.index("P-SOURDOUGHLAME") < body.index("P-CHEAPCABLE")
+    assert "popular, not profitable" in body
+    assert "/research?id=P-SOURDOUGHLAME" in body
+
+
+def test_research_dossier_shows_criteria_sources_and_404s(server):
+    status, body = _get(server, "/research?id=P-SOURDOUGHLAME")
+    assert status == 200
+    assert "The 12 criteria" in body and "Verified:" in body
+    for field in ("Estimated demand", "Competition", "Profit margin", "Selling price",
+                  "Sourcing cost", "Target audience", "Risks"):
+        assert field in body, f"missing {field}"
+    assert "third-party estimate" in body and "your number" in body
+    assert "`" not in body.split("<main", 1)[-1].split("<script", 1)[0]
+
+    status, _ = _get(server, "/research?id=NOPE")
+    assert status == 404
+
+
+def test_performance_and_research_are_in_the_nav():
+    from tt_engine.web.render import _NAV
+    assert ("Performance", "/performance") in _NAV
+    assert ("Research", "/research") in _NAV

@@ -6,6 +6,12 @@ by hand before trusting any automation (the iron rule, Part 0).
 Every command takes `--db path.db` (defaults to `TT_DB_PATH`). Start with
 `python -m tt_engine.cli seed` if you just want to poke at sample data first.
 
+**The current day-to-day loop** (research dossier, competitor teardowns, the concept
+lab, per-video results and the stop/fix/scale calls, all judged on contribution profit)
+is in [`PROFIT_LOOP.md`](PROFIT_LOOP.md). What needs a key or a paid plan is in
+[`SETUP_KEYS.md`](SETUP_KEYS.md), and the fee and tool research behind the numbers is in
+[`TOOLS_RESEARCH.md`](TOOLS_RESEARCH.md).
+
 **Brand new to this?** Run `python -m tt_engine.cli playbook` (or open `/playbook` in
 the dashboard) first — it's the zero-to-hero checklist for the whole business, not just
 the product-scoring part: entity/tax setup, TikTok Shop + Etsy platform accounts,
@@ -112,14 +118,18 @@ of three verdicts:
 ### 4. Run the live test and log it daily
 
 ```bash
-python -m tt_engine.cli log-test P-CLOUD --spend 40 --revenue 30      # once a day
-python -m tt_engine.cli validate P-CLOUD                              # kill/scale call
+python -m tt_engine.cli import-ads gmv_max_creative.csv --product P-CLOUD   # per video
+python -m tt_engine.cli log-test P-CLOUD --spend 40 --revenue 30 --orders 1  # or by hand
+python -m tt_engine.cli validate P-CLOUD                                    # the call
 ```
 
-`validate` applies the kill/scale rules **including the 48-hour timer**: spend-weighted
-daily ROAS below break-even for 2 consecutive calendar days = KILL, even if the trend
-is improving. Above target with a clear creative winner = SCALE candidate. Everything
-else = keep watching. The math is printed with the decision.
+`validate` judges the product on contribution profit, with sample size taken into
+account: **STOP** when there's under a 5% chance of beating the break-even cost per
+order (or after 48 hours below break-even with $50+ spent), **FIX** when the hook, the
+offer or refunds are the weak step, **KEEP TESTING** until there's enough data, and
+**SCALE (your call)** only with 10+ orders, an 80%+ chance of profit and ROAS at least
+15% above break-even. The same rules run for every video. The full table is in
+[`PROFIT_LOOP.md`](PROFIT_LOOP.md). The engine never changes a budget.
 
 ### 5. Close the loop when the test concludes
 
@@ -237,9 +247,11 @@ detection, lifecycle, scoring, and everything downstream identically.
 - **Wired today:** manual CSV exports from Kalodata / FastMoss / any vendor
   (`import-csv`, with `--map` for odd headers), manual entry (`add`/`add-metric`),
   and the offline sample feed.
-- **Plug-in adapters (add a key + implement `fetch()`):** Kalodata Enterprise API,
-  EchoTik API — `feeds/kalodata.py` has the template. Any additional *official* API
-  (a vendor you pay who provides one) drops in the same way.
+- **Not connected:** the Kalodata and EchoTik APIs. Both are paid, contract-only
+  APIs, so the adapters refuse with instructions to use `import-csv` rather than guess
+  an endpoint. With the vendor's API docs in hand, implement `fetch()` in
+  `tt_engine/feeds/`. Any other *official* API (a vendor you pay that provides one)
+  drops in the same way.
 - **Refused, deliberately:** scraping TikTok, Amazon, AliExpress, Temu, Meta Ad
   Library, Instagram, YouTube, Reddit, X, or Discord. Their ToS prohibit it, scrapers
   break weekly, and a banned seller account or IP range costs more than any data is

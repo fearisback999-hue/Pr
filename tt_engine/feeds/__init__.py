@@ -5,7 +5,7 @@ so they are not the moat. They are swappable adapters behind one interface. Stac
 velocity sources (e.g. Kalodata + EchoTik) and cross-confirm a trigger before trusting it.
 """
 
-from .base import DataFeed, FeedRecord
+from .base import DataFeed, FeedNotConnected, FeedRecord
 from .csv_import import ImportSummary, import_csv
 from .echotik import EchoTikFeed
 from .kalodata import KalodataFeed
@@ -27,6 +27,6 @@ def get_feed(name: str) -> DataFeed:
 
 
 __all__ = [
-    "DataFeed", "FeedRecord", "MockFeed", "KalodataFeed", "EchoTikFeed", "get_feed",
-    "import_csv", "ImportSummary",
+    "DataFeed", "FeedNotConnected", "FeedRecord", "MockFeed", "KalodataFeed",
+    "EchoTikFeed", "get_feed", "import_csv", "ImportSummary",
 ]

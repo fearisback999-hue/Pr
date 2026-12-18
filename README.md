@@ -44,10 +44,15 @@ runway") and, when configured, auto-builds the Higgsfield creative kit.
 
 ## Quick start
 
-> Operating the engine day-to-day? Read **[`docs/OPERATING.md`](docs/OPERATING.md)** —
-> the plain-language Phase 1/Phase 2 runbook. For the full company-level operating
-> system (architecture, SOPs, decision trees, creator/ads/landing playbooks, compliance
-> checklists, the 90-day roadmap), read **[`docs/OPERATING_SYSTEM.md`](docs/OPERATING_SYSTEM.md)**.
+> Operating the engine day-to-day? Start with **[`docs/PROFIT_LOOP.md`](docs/PROFIT_LOOP.md)**:
+> research, competitor teardowns, ad concepts, per-video results and the stop/fix/scale
+> calls, all judged on contribution profit rather than views. What needs a key or a paid
+> plan is in [`docs/SETUP_KEYS.md`](docs/SETUP_KEYS.md), and the fee and tool research
+> (with sources) is in [`docs/TOOLS_RESEARCH.md`](docs/TOOLS_RESEARCH.md). The older
+> Phase 1/Phase 2 runbook is [`docs/OPERATING.md`](docs/OPERATING.md). For the full
+> company-level operating system (architecture, SOPs, decision trees, creator/ads/landing
+> playbooks, compliance checklists, the 90-day roadmap), read
+> **[`docs/OPERATING_SYSTEM.md`](docs/OPERATING_SYSTEM.md)**.
 
 ```bash
 # 0. Brand new to this? The zero-to-hero checklist for the WHOLE business — entity/tax
@@ -147,11 +152,16 @@ acceleration in real velocity data. To find actual TikTok Shop winners:
    Growth-Velocity alerts). The data is *rented*: it's not your moat, your detection speed
    and feedback loop are (Part 0). **No API budget?** Export CSVs by hand from the vendor
    UI and `import-csv` them — same detection, scoring, and gates, zero integration work.
-2. Put the key in `.env` and set `TT_PRIMARY_FEED=kalodata` (or `echotik`).
-3. Implement the adapter's `fetch()` — `tt_engine/feeds/kalodata.py` has a commented
-   template; map the vendor's daily series onto `units / gmv / price / sellers /
-   promo_videos / ads / avg_ad_age`. That's the only glue needed; detection, scoring,
-   gates, and `find` work unchanged.
+2. **CSV import is the working path today.** The Kalodata and EchoTik API adapters are
+   not written: both vendors sell API access on paid plans whose endpoints come with
+   the contract, so the engine refuses rather than guess a URL. Setting
+   `TT_PRIMARY_FEED=kalodata` (or `echotik`) stops with instructions to use
+   `import-csv`. Once you have API docs, implement the adapter's `fetch()` in
+   `tt_engine/feeds/`: map the vendor's daily series onto `units / gmv / price / sellers
+   / promo_videos / ads / avg_ad_age` and keep the "third-party estimate" label.
+3. Everything a research tool reports is an estimate. The engine labels it that way;
+   your supplier quote, your listing price and your measured results are what it
+   treats as verified (see `dossier`).
 4. Stack a **second** source and cross-confirm (`detection.cross_confirm`) before trusting
    a trigger — one rented feed can lag or be wrong.
 
@@ -211,7 +221,10 @@ tt_engine/
 scripts/             # cron wrappers
 tests/               # 296 tests across every part + end-to-end smoke + CLI workflow
 docs/THESIS.md       # Part 0 — the operating thesis (read first)
-docs/OPERATING.md    # the Phase 1/2 runbook — how to actually run this daily
+docs/PROFIT_LOOP.md  # the daily loop: research → concepts → results → stop/fix/scale
+docs/SETUP_KEYS.md   # what needs a key, a subscription or your approval
+docs/TOOLS_RESEARCH.md  # fees, GMV Max, research data and AI tools, with sources
+docs/OPERATING.md    # the Phase 1/2 runbook
 docs/OPERATING_SYSTEM.md  # the full company OS: SOPs, decision trees, creator/ads/LP playbooks
 docs/persona/CREATOR.md   # the creator bible ("Maya") — parsed into every prompt
 docs/research/AI_VIDEO_REALISM.md  # sourced research: Soul ID, keyframe-first, voice pinning

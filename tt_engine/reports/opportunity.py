@@ -131,8 +131,8 @@ def render_winners(
     if source == "mock":
         out += [
             "> ⚠️ Running on the **sample feed**. These are illustrative, not real market "
-            "finds. Set a real velocity source (KALODATA_API_KEY / ECHOTIK_API_KEY) and "
-            "`TT_PRIMARY_FEED` to find actual winners.",
+            "finds. Import a real export from Kalodata, FastMoss or EchoTik "
+            "(`import-csv <file.csv>`) to rank actual products.",
             "",
         ]
     if not winners:
