@@ -91,23 +91,28 @@ def next_step(db: Database, product: models.Product) -> Step:
     tests = db.tests_for_product(pid)
     if tests:
         summary = summarize_tests(pid, tests)
-        # Break-even from the stored supplier + latest price (cheap, no re-score).
-        suppliers = db.suppliers_for(pid)
-        best = min(suppliers, key=lambda s: s.cost + s.ship_cost)
-        from .economics import compute_economics
-        price = metrics[-1].price
-        breakeven = compute_economics(price, best.cost, best.ship_cost).breakeven_roas
+        # Break-even from contribution (every fee, commission and refund), no re-score.
+        from .economics.product import product_economics
+        econ = product_economics(db, pid)
+        breakeven = econ.breakeven_roas if econ else float("inf")
+        max_cpa = econ.contribution if econ and econ.landed_known else None
         decision = decide(summary, breakeven,
-                          refund_rate=result.refund_rate if result else None, tests=tests)
+                          refund_rate=result.refund_rate if result else None, tests=tests,
+                          max_cpa=max_cpa)
         if decision.decision == "kill":
             return Step(pid, product.name, "kill-now",
                         f"KILL: {'; '.join(decision.reasons)}. Stop spend today and record it.",
                         _cli(f"log-result {pid} --decision kill"), 3)
         if decision.decision == "scale":
             return Step(pid, product.name, "scale-now",
-                        f"SCALE: {'; '.join(decision.reasons)}. Record it, then raise "
-                        "budget in ~30% steps while ROAS holds above break-even.",
+                        f"SCALE (your call): {'; '.join(decision.reasons)}. Record it, then "
+                        "raise budget yourself in ≤20% steps while ROAS holds above "
+                        "break-even.",
                         _cli(f"log-result {pid} --decision scale"), 3)
+        if decision.decision == "fix":
+            return Step(pid, product.name, "fix-now",
+                        f"FIX before spending more: {'; '.join(decision.reasons)}.",
+                        _cli(f"concepts {pid}"), 2)
         hours, _ = hours_below_breakeven(tests, breakeven)
         warn = (f" ⚠ {hours:.0f}h of the {KILL_HOURS:.0f}h below-break-even timer used."
                 if hours else "")
@@ -134,6 +139,16 @@ def next_step(db: Database, product: models.Product) -> Step:
                         "Assets exported — launch small ad sets (spread the hooks), then "
                         "log spend/revenue here every day.",
                         _cli(f"log-test {pid} --spend X --revenue Y"), 2)
+        lab = [c for c in creatives
+               if c.meta.get("origin") == "concept-lab" and c.status == "briefed"]
+        if lab:
+            concepts = len({c.meta.get("concept") for c in lab})
+            return Step(pid, product.name, "produce",
+                        f"{len(lab)} hook version(s) across {concepts} concept(s) briefed. "
+                        "Film the real demo on your sample, cut one video per hook "
+                        f"version, name each with its id (e.g. {lab[0].id}), and upload "
+                        "with the AI-generated content label on.",
+                        _cli(f"concepts {pid} --saved"), 2)
         if CONFIG.higgsfield_available:
             return Step(pid, product.name, "generate",
                         f"{len(creatives)} creative(s) planned — key + SDK configured; "

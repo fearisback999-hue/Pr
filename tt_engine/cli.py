@@ -166,17 +166,32 @@ def cmd_validate(args) -> int:
                 print(f"  Week {week}: {plan}")
             return 0
         summary = summarize_tests(args.product_id, tests)
-        sr = pipeline.score_stored(db, args.product_id)
-        breakeven = sr.economics.breakeven_roas if sr else float("inf")
+        from .economics.product import product_economics
+        econ = product_economics(db, args.product_id)
+        breakeven = econ.breakeven_roas if econ else float("inf")
+        max_cpa = econ.contribution if econ and econ.landed_known else None
         result = db.latest_result(args.product_id)
         refund = result.refund_rate if result else None
-        decision = decide(summary, breakeven, refund_rate=refund, tests=tests)
-        print(decision.headline)
+        decision = decide(summary, breakeven, refund_rate=refund, tests=tests,
+                          max_cpa=max_cpa)
+        print(f"[{decision.label}] {args.product_id}: " + "; ".join(decision.reasons))
         hours, detail = hours_below_breakeven(tests, breakeven)
-        print(f"\n  spend ${summary.spend:.0f} · CTR "
-              f"{(summary.avg_ctr or 0)*100:.2f}% · ROAS {summary.avg_roas or 0:.2f} "
-              f"(break-even {breakeven:.2f}) · winner: {summary.has_clear_winner}")
+        be = "unknown" if breakeven == float("inf") else f"{breakeven:.2f}"
+        print(f"\n  spend ${summary.spend:.0f} · CTR {(summary.avg_ctr or 0)*100:.2f}% · "
+              f"ROAS {summary.avg_roas or 0:.2f} (break-even {be}) · "
+              f"winner: {summary.best_creative if summary.has_clear_winner else 'none yet'}")
+        if summary.counted:
+            cpa = f"${summary.cpa:.2f}" if summary.cpa else "—"
+            print(f"  orders {summary.orders} · cost per order {cpa}"
+                  + (f" (max ${max_cpa:.2f})" if max_cpa else ""))
+        if decision.odds:
+            print(f"  odds: {decision.odds.line}")
+        if econ and econ.landed_known and summary.revenue is not None:
+            made = summary.revenue * econ.contribution_margin - summary.spend
+            print(f"  contribution profit so far: ${made:,.2f} "
+                  "(revenue × contribution margin − ad spend)")
         print(f"  48h timer: {detail}")
+        print("\n  The engine never changes budgets or campaigns — every move is yours.")
     return 0
 
 
@@ -363,15 +378,29 @@ def cmd_log_test(args) -> int:
                   "omit --creative to log against the manual placeholder")
             return 1
         roas = (args.revenue / args.spend) if args.spend > 0 else 0.0
+        ctr = args.ctr
+        if ctr is None and args.clicks is not None and args.impressions:
+            ctr = args.clicks / args.impressions
+        cvr = args.cvr
+        if cvr is None and args.orders is not None and args.clicks:
+            cvr = args.orders / args.clicks
+        if args.refunds is not None and args.orders is not None and args.refunds > args.orders:
+            print("refunds can't exceed orders")
+            return 1
         db.upsert_test(models.Test(
             id=f"{creative_id}-{date}", creative_id=creative_id, date=date,
             spend=args.spend, impressions=args.impressions,
-            three_sec_vr=args.three_sec_vr, ctr=args.ctr, atc=args.atc,
-            cvr=args.cvr, roas=round(roas, 3),
+            three_sec_vr=args.three_sec_vr, ctr=ctr, atc=args.atc,
+            cvr=cvr, roas=round(roas, 3), clicks=args.clicks, orders=args.orders,
+            revenue=args.revenue, refunds=args.refunds,
         ))
-        print(f"logged {date}: ${args.spend:.2f} spend, ${args.revenue:.2f} revenue "
+        extra = f", {args.orders} orders" if args.orders is not None else ""
+        print(f"logged {date}: ${args.spend:.2f} spend, ${args.revenue:.2f} revenue{extra} "
               f"→ ROAS {roas:.2f}")
-        print("run `validate` to check the kill/scale call (48h timer included)")
+        if args.orders is None:
+            print("tip: add --orders (and --clicks, --refunds) — counts make the stop/scale "
+                  "call sample-size aware")
+        print("run `validate` to check the stop/fix/scale call")
     return 0
 
 
@@ -1013,6 +1042,212 @@ def cmd_shop(args) -> int:
     return 0
 
 
+def cmd_fees(args) -> int:
+    """The fee stack every profit number uses, with where each value came from."""
+    from .economics.contribution import FEE_SPECS, load_fees, reset_fee, save_fee
+    with _db(args) as db:
+        try:
+            for item in args.set or []:
+                key, sep, val = item.partition("=")
+                if not sep:
+                    raise ValueError(f"'{item}' — use key=value, e.g. referral_rate=6")
+                save_fee(db, key.strip(), float(val), source=args.source)
+            for key in args.reset or []:
+                reset_fee(db, key.strip())
+        except ValueError as e:
+            print(f"error: {e}")
+            return 1
+        fees = load_fees(db)
+        print("# Fee assumptions — every product's profit math uses these\n")
+        for key, label, shown, src in fees.rows():
+            print(f"  {key:<19} {label:<30} {shown:>7}   {src}")
+        if fees.estimates:
+            print(f"\nStill estimates: {', '.join(fees.estimates)}.")
+            print("Replace them from your first settlement statement (Seller Center → "
+                  "Finance) and your order data.")
+        print("\nChange one:  fees --set other_fee_rate=0   (6 and 0.06 both mean 6%)")
+        print("Undo:        fees --reset other_fee_rate")
+        if args.notes:
+            print("\n## What each one means\n")
+            for spec in FEE_SPECS:
+                print(f"- {spec.label}: {spec.note}")
+    return 0
+
+
+def cmd_pnl(args) -> int:
+    """Profit per order for one product, line by line, with sources."""
+    from .economics.contribution import ESTIMATE, unit_economics
+    from .economics.product import (
+        listing_price, product_economics, refund_estimate, set_listing_price,
+    )
+    from .validation import summarize_tests
+    with _db(args) as db:
+        product = db.get_product(args.product_id)
+        if product is None:
+            print(f"{args.product_id} not found")
+            return 1
+        if args.set_price is not None:
+            try:
+                set_listing_price(db, product.id, args.set_price)
+            except ValueError as e:
+                print(f"error: {e}")
+                return 1
+        econ = product_economics(db, product.id)
+        if econ is None:
+            print("no price on file — set yours: pnl <id> --set-price 29.99")
+            return 1
+        if not econ.landed_known or econ.unit is None:
+            print("no landed cost on file — the engine won't guess one. "
+                  f"add-supplier {product.id} --cost X --ship-cost Y")
+            return 1
+        price, psrc = listing_price(db, product.id)
+        rate, _, how = refund_estimate(db, product)
+        u = econ.unit
+        print(f"# Profit per order — {product.name} ({product.id})\n")
+        print(f"Price: ${u.list_price:.2f} ("
+              + ("market price — set yours with --set-price" if psrc == ESTIMATE
+                 else "your listing price") + ")")
+        print(f"Refunds: {rate:.1%} — {how}\n")
+        print(u.render(roas=args.roas))
+        if u.contribution > 0:
+            creator = unit_economics(
+                u.list_price, u.supplier_cost, u.ship_cost,
+                u.fees.with_values(affiliate_share=1.0), u.refund_rate)
+            cbe = ("never" if creator.breakeven_roas == float("inf")
+                   else f"{creator.breakeven_roas:.2f}")
+            print(f"\nIf a creator drove the order ({u.fees.affiliate_rate:.0%} commission): "
+                  f"${creator.contribution:.2f}/order, break-even ROAS {cbe}")
+            print(f"\nGMV Max target ROI: never below {u.breakeven_roas:.2f} (break-even). "
+                  f"{u.target_roas(0.25):.2f} keeps about a quarter of each order's "
+                  "contribution as profit. You set it in Ads Manager — the engine can't.")
+        else:
+            print("\nEvery order loses money before ads. Raise the price or cut the "
+                  "landed cost — no ad can fix this.")
+        tests = db.tests_for_product(product.id)
+        if tests:
+            sm = summarize_tests(product.id, tests)
+            if sm.revenue is not None:
+                made = sm.revenue * u.contribution_margin - sm.spend
+                print(f"\nSo far: ${sm.revenue:,.2f} revenue on ${sm.spend:,.2f} ad spend "
+                      f"→ contribution profit ${made:,.2f}")
+        if u.fees.estimates:
+            print(f"\nEstimates inside these numbers: {', '.join(u.fees.estimates)} "
+                  "(`fees` to replace them).")
+    return 0
+
+
+def _parse_map(items) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for item in items or []:
+        col, sep, fieldname = item.rpartition("=")
+        if not sep or not col:
+            raise ValueError(f"--map '{item}' — use \"Your Column=field\"")
+        out[col.strip()] = fieldname.strip()
+    return out
+
+
+def cmd_import_ads(args) -> int:
+    """Read an Ads Manager export (GMV Max creative report or any ad report)."""
+    from .performance.ads_import import import_ads_csv
+    with _db(args) as db:
+        try:
+            summary = import_ads_csv(db, args.file, product_id=args.product,
+                                     column_map=_parse_map(args.map),
+                                     default_date=args.date, dry_run=args.dry_run)
+        except (ValueError, FileNotFoundError) as e:
+            print(f"error: {e}")
+            return 1
+        print(summary.summary)
+        if args.dry_run:
+            print("\n(dry run — nothing written. Check the columns, then run without "
+                  "--dry-run)")
+        else:
+            print("\nNext: `performance` for the stop/fix/scale calls, `videos <id>` "
+                  "for each video.")
+    return 0
+
+
+def cmd_performance(args) -> int:
+    from .performance.ledger import portfolio, render_dashboard
+    with _db(args) as db:
+        print(render_dashboard(portfolio(db)), end="")
+    return 0
+
+
+def cmd_videos(args) -> int:
+    from .performance.ledger import product_result, render_videos
+    with _db(args) as db:
+        r = product_result(db, args.product_id)
+        if r is None:
+            print(f"no results logged for '{args.product_id}' yet")
+            return 1
+        print(render_videos(r), end="")
+    return 0
+
+
+def cmd_tag_video(args) -> int:
+    from .performance.learning import tag_creative
+    with _db(args) as db:
+        try:
+            c = tag_creative(db, args.creative_id, style=args.style,
+                             hook_type=args.hook_type, angle=args.angle,
+                             presenter=args.presenter, benefit=args.benefit)
+        except ValueError as e:
+            print(f"error: {e}")
+            return 1
+        tags = ", ".join(f"{k}={v}" for k, v in sorted(c.meta.get("tags", {}).items()))
+        print(f"{c.id}: {tags}")
+    return 0
+
+
+def cmd_learn(args) -> int:
+    from .performance.learning import learn
+    with _db(args) as db:
+        print(learn(db, args.product_id or None).render(), end="")
+    return 0
+
+
+def cmd_concepts(args) -> int:
+    """10–20 ad concepts with labeled hook versions, weighted by what made money."""
+    from .creative.concept_lab import concept_lab, render_saved, save_concepts, update_facts
+    with _db(args) as db:
+        if db.get_product(args.product_id) is None:
+            print(f"no product '{args.product_id}'. Run `board` for the list.")
+            return 1
+        if args.saved:
+            print(render_saved(db, args.product_id), end="")
+            return 0
+        changes = {"name": args.name, "problem": args.problem, "benefits": args.benefit,
+                   "audience": args.audience, "offer": args.offer,
+                   "ships_in_days": args.ships_in_days, "before_after": args.before_after}
+        if any(v is not None for v in changes.values()):
+            try:
+                update_facts(db, args.product_id, **changes)
+            except ValueError as e:
+                print(f"error: {e}")
+                return 1
+        try:
+            cset = concept_lab(db, args.product_id, n=args.n)
+        except ValueError as e:
+            print(f"error: {e}")
+            return 1
+        text = cset.render()
+        if args.out:
+            from pathlib import Path
+            Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out).write_text(text, encoding="utf-8")
+            print(f"wrote {args.out}: {len(cset.concepts)} concepts, "
+                  f"{cset.hook_versions} hook versions")
+        else:
+            print(text, end="")
+        if args.save:
+            print(save_concepts(db, cset).render(), end="")
+        else:
+            print("Nothing saved. Add --save to register the hook versions as tagged "
+                  "briefs (free: nothing is generated, posted or spent).")
+    return 0
+
+
 def cmd_expand(args) -> int:
     """Find products FROM a product — accessories, upgrades, companions, refills."""
     from .expand import expand, expand_all
@@ -1566,6 +1801,10 @@ def main(argv=None) -> int:
     p.add_argument("--ctr", type=float, default=None)
     p.add_argument("--atc", type=float, default=None)
     p.add_argument("--cvr", type=float, default=None)
+    p.add_argument("--clicks", type=int, default=None, help="clicks (count)")
+    p.add_argument("--orders", type=int, default=None, help="orders the ads drove (count)")
+    p.add_argument("--refunds", type=int, default=None,
+                   help="of those orders, how many were refunded")
     p.set_defaults(func=cmd_log_test)
 
     p = sub.add_parser("log-result", help="record a concluded test's outcome (feeds Part 13)")
@@ -1763,6 +2002,69 @@ def main(argv=None) -> int:
     p.add_argument("product_id", nargs="?", default="",
                    help="product id for its listing kit; omit for setup + all products")
     p.set_defaults(func=cmd_shop)
+    p = sub.add_parser("import-ads",
+                       help="import an Ads Manager export (GMV Max creative report etc.)")
+    p.add_argument("file")
+    p.add_argument("--product", default=None,
+                   help="which product the report is for (unless it has a product column)")
+    p.add_argument("--map", action="append", metavar="COLUMN=FIELD",
+                   help="fix a column the importer guessed wrong (repeatable)")
+    p.add_argument("--date", default=None, help="date for rows without one (YYYY-MM-DD)")
+    p.add_argument("--dry-run", action="store_true", help="show the mapping, write nothing")
+    p.set_defaults(func=cmd_import_ads)
+    p = sub.add_parser("performance",
+                       help="dashboard: spend, orders, ROAS, refunds, contribution profit")
+    p.set_defaults(func=cmd_performance)
+    p = sub.add_parser("videos", help="every video of a product, with its stop/fix/scale call")
+    p.add_argument("product_id")
+    p.set_defaults(func=cmd_videos)
+    p = sub.add_parser("tag-video", help="tag a video so the engine can learn from it")
+    p.add_argument("creative_id")
+    p.add_argument("--style", default=None)
+    p.add_argument("--hook-type", default=None)
+    p.add_argument("--angle", default=None)
+    p.add_argument("--presenter", default=None)
+    p.add_argument("--benefit", default=None)
+    p.set_defaults(func=cmd_tag_video)
+    p = sub.add_parser("learn", help="which hooks/styles/angles earn orders (your data)")
+    p.add_argument("product_id", nargs="?", default="")
+    p.set_defaults(func=cmd_learn)
+    p = sub.add_parser("concepts",
+                       help="10–20 ad concepts, 3 labeled hooks each, weighted by profit")
+    p.add_argument("product_id")
+    p.add_argument("--n", type=int, default=12, help="how many concepts (10–20 is useful)")
+    p.add_argument("--save", action="store_true",
+                   help="register the hook versions as tagged briefs (free)")
+    p.add_argument("--saved", action="store_true",
+                   help="show the briefs you already saved, and where each stands")
+    p.add_argument("--out", default=None, help="write the concepts to a file")
+    p.add_argument("--name", default=None, help="what you call it in ads, e.g. 'neck fan'")
+    p.add_argument("--problem", default=None, help="the problem, in the buyer's words")
+    p.add_argument("--benefit", action="append", default=None,
+                   help="a benefit the demo shows (repeatable; replaces the list)")
+    p.add_argument("--audience", default=None, help="who it's for")
+    p.add_argument("--offer", default=None,
+                   help="an offer you're really running ('none' clears it)")
+    p.add_argument("--ships-in-days", type=int, default=None,
+                   help="what your supplier really hits (0 clears it)")
+    p.add_argument("--before-after", dest="before_after", action="store_true",
+                   help="a genuine before/after exists and you'll film both sides")
+    p.add_argument("--no-before-after", dest="before_after", action="store_false")
+    p.set_defaults(func=cmd_concepts, before_after=None)
+    p = sub.add_parser("fees", help="the fee stack behind every profit number (view/set)")
+    p.add_argument("--set", action="append", metavar="KEY=VALUE",
+                   help="e.g. --set referral_rate=6 (repeatable)")
+    p.add_argument("--reset", action="append", metavar="KEY", help="back to the default")
+    p.add_argument("--source", default="yours", choices=("yours", "measured"),
+                   help="where the value you're setting came from")
+    p.add_argument("--notes", action="store_true", help="explain each fee")
+    p.set_defaults(func=cmd_fees)
+    p = sub.add_parser("pnl", help="profit per order for one product, line by line")
+    p.add_argument("product_id")
+    p.add_argument("--roas", type=float, default=None, help="show profit at this ROAS")
+    p.add_argument("--set-price", type=float, default=None,
+                   help="record the price you actually list at")
+    p.set_defaults(func=cmd_pnl)
     p = sub.add_parser("expand",
                        help="find products FROM a product (accessories, upgrades, refills)")
     p.add_argument("product_id", nargs="?", default="",

@@ -104,9 +104,9 @@ def analyze_market(sr: ScoredRecord, psych: PsychProfile) -> MarketAnalysis:
         w = b.weights.get(cat, 0)
         a.strengths.append(f"{cat.replace('_',' ')} is the strongest axis "
                            f"({pts:.1f}/{w:.0f}) — lead with it")
-    if e.landed_known and e.gross_margin >= 0.55:
-        a.strengths.append(f"{e.gross_margin*100:.0f}% gross margin absorbs a "
-                           "15–25% affiliate cut without going underwater")
+    if e.landed_known and e.contribution_margin >= 0.55:
+        a.strengths.append(f"{e.contribution_margin*100:.0f}% contribution margin absorbs a "
+                           "15–25% creator commission without going underwater")
     if m.is_accelerating:
         a.strengths.append(f"demand is accelerating ({m.momentum_ratio:.2f}× baseline, "
                            f"WoW {m.wow_growth*100:+.0f}%)")
@@ -144,10 +144,14 @@ def analyze_market(sr: ScoredRecord, psych: PsychProfile) -> MarketAnalysis:
 
     # ── Risk analysis: proximity to the hard gates ─────────────────────────────
     if e.landed_known:
-        margin_gap = e.gross_margin - MARGIN_FLOOR
-        if margin_gap < 0.10:
-            a.risks.append(f"margin is {margin_gap*100:.0f}pts above the {MARGIN_FLOOR*100:.0f}% "
-                           "floor — one supplier price hike or shipping increase gates it")
+        margin_gap = e.contribution_margin - MARGIN_FLOOR
+        if margin_gap < 0:
+            a.risks.append(f"contribution margin is {-margin_gap*100:.0f}pts BELOW the "
+                           f"{MARGIN_FLOOR*100:.0f}% floor — fix price or cost first")
+        elif margin_gap < 0.10:
+            a.risks.append(f"contribution margin is {margin_gap*100:.0f}pts above the "
+                           f"{MARGIN_FLOOR*100:.0f}% floor — one supplier price hike or "
+                           "shipping increase gates it")
         else:
             a.risks.append(f"margin buffer {margin_gap*100:.0f}pts above the floor — resilient "
                            "to moderate cost movement")
@@ -196,14 +200,16 @@ def analyze_market(sr: ScoredRecord, psych: PsychProfile) -> MarketAnalysis:
         bundle = apply_offer(Offer(bundle_qty=2, bundle_price=round(e.sell_price * 1.7, 2)),
                              e.sell_price, e.supplier_cost, e.ship_cost, e.return_rate)
         a.offer_moves.append(
-            f"2-pack at ~{1.7:.1f}× unit price (${bundle.sell_price:.2f}): margin "
-            f"{bundle.gross_margin*100:.0f}%, profit/order ${bundle.gross_profit:.2f} vs "
-            f"${e.gross_profit:.2f} single — raises AOV without new CAC")
+            f"2-pack at ~{1.7:.1f}× unit price (${bundle.sell_price:.2f}): contribution "
+            f"margin {bundle.contribution_margin*100:.0f}%, profit/order before ads "
+            f"${bundle.contribution:.2f} vs ${e.contribution:.2f} single — raises AOV "
+            "without new CAC")
         thresh = round(e.sell_price * 1.5, 0)
         ship_offer = apply_offer(Offer(bundle_qty=2, free_ship_threshold=thresh),
                                  e.sell_price, e.supplier_cost, e.ship_cost, e.return_rate)
         a.offer_moves.append(
-            f"free shipping over ${thresh:.0f}: order margin {ship_offer.gross_margin*100:.0f}% "
+            f"free shipping over ${thresh:.0f}: contribution margin "
+            f"{ship_offer.contribution_margin*100:.0f}% "
             "— the threshold nudges singles into pairs")
         a.offer_moves.append(
             f"price ceiling check: at ${e.sell_price:.2f} the break-even ROAS is "

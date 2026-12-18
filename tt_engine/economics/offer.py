@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from .calculator import Economics, compute_economics
+from .calculator import Economics, add_profit, compute_economics
 
 
 @dataclass
@@ -42,17 +42,7 @@ def apply_offer(
         ship_cost=basket_ship,
         return_rate=return_rate,
     )
-    # Fold in expected upsell profit (added straight to per-order gross profit).
+    # Fold in expected upsell profit (added straight to per-order profit).
     if offer.upsell_take_rate and offer.upsell_margin:
-        extra = offer.upsell_take_rate * offer.upsell_margin
-        gp = econ.gross_profit + extra
-        margin = gp / basket_price if basket_price else 0.0
-        breakeven = basket_price / gp if gp > 0 else float("inf")
-        econ = Economics(
-            sell_price=econ.sell_price, supplier_cost=econ.supplier_cost,
-            ship_cost=econ.ship_cost, fee_rate=econ.fee_rate, landed_cost=econ.landed_cost,
-            fee=econ.fee, gross_profit=gp, gross_margin=margin, breakeven_roas=breakeven,
-            max_cac=max(gp, 0.0), return_rate=econ.return_rate,
-            profit_after_returns=econ.profit_after_returns,
-        )
+        econ = add_profit(econ, offer.upsell_take_rate * offer.upsell_margin)
     return econ

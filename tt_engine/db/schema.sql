@@ -87,6 +87,13 @@ CREATE TABLE IF NOT EXISTS tests (
     atc          REAL,                    -- add-to-cart rate
     cvr          REAL,
     roas         REAL,
+    -- Counts. When present they are the truth and the rates above are derived from
+    -- them (summed, then divided — never an average of daily rates).
+    clicks       INTEGER,
+    orders       INTEGER,
+    revenue      REAL,                    -- gross revenue the ads report (before refunds)
+    refunds      INTEGER,                 -- of those orders, how many were refunded
+    source       TEXT NOT NULL DEFAULT 'manual',  -- manual | csv:<file>
     FOREIGN KEY (creative_id) REFERENCES creatives(id)
 );
 

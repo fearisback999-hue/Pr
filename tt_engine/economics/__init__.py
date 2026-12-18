@@ -6,7 +6,12 @@ selection, not separate from it.
 """
 
 from .calculator import (
-    FEE_RATE, MARGIN_FLOOR, MARGIN_TARGET, Economics, compute_economics, unknown_economics,
+    FEE_RATE, MARGIN_FLOOR, MARGIN_TARGET, Economics, add_profit, compute_economics,
+    unknown_economics,
+)
+from .contribution import (
+    DEFAULT_FEES, FEE_SPECS, FeeAssumptions, UnitEconomics, load_fees, save_fee,
+    unit_economics,
 )
 from .offer import Offer, apply_offer
 from .optimizer import (
@@ -21,5 +26,6 @@ __all__ = [
     "Economics", "compute_economics", "unknown_economics",
     "FEE_RATE", "MARGIN_FLOOR", "MARGIN_TARGET", "Offer", "apply_offer",
     "TrueEconomics", "true_economics", "optimize_offer", "OptimizerReport",
-    "DEFAULT_PAYMENT_RATE",
+    "DEFAULT_PAYMENT_RATE", "add_profit", "DEFAULT_FEES", "FEE_SPECS", "FeeAssumptions",
+    "UnitEconomics", "load_fees", "save_fee", "unit_economics",
 ]

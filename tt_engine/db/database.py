@@ -34,6 +34,12 @@ class Database:
         ccols = {r["name"] for r in self.conn.execute("PRAGMA table_info(creatives)")}
         if "meta" not in ccols:
             self.conn.execute("ALTER TABLE creatives ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'")
+        tcols = {r["name"] for r in self.conn.execute("PRAGMA table_info(tests)")}
+        for col, decl in (("clicks", "INTEGER"), ("orders", "INTEGER"), ("revenue", "REAL"),
+                          ("refunds", "INTEGER"),
+                          ("source", "TEXT NOT NULL DEFAULT 'manual'")):
+            if col not in tcols:
+                self.conn.execute(f"ALTER TABLE tests ADD COLUMN {col} {decl}")
 
     def close(self) -> None:
         self.conn.close()
@@ -399,14 +405,19 @@ class Database:
     def upsert_test(self, t: models.Test) -> None:
         self.conn.execute(
             """INSERT INTO tests
-                 (id, creative_id, date, spend, impressions, three_sec_vr, ctr, atc, cvr, roas)
-               VALUES(?,?,?,?,?,?,?,?,?,?)
+                 (id, creative_id, date, spend, impressions, three_sec_vr, ctr, atc, cvr,
+                  roas, clicks, orders, revenue, refunds, source)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(id) DO UPDATE SET
                  spend=excluded.spend, impressions=excluded.impressions,
                  three_sec_vr=excluded.three_sec_vr, ctr=excluded.ctr,
-                 atc=excluded.atc, cvr=excluded.cvr, roas=excluded.roas""",
+                 atc=excluded.atc, cvr=excluded.cvr, roas=excluded.roas,
+                 clicks=excluded.clicks, orders=excluded.orders,
+                 revenue=excluded.revenue, refunds=excluded.refunds,
+                 source=excluded.source""",
             (t.id, t.creative_id, t.date, t.spend, t.impressions, t.three_sec_vr,
-             t.ctr, t.atc, t.cvr, t.roas),
+             t.ctr, t.atc, t.cvr, t.roas, t.clicks, t.orders, t.revenue, t.refunds,
+             t.source),
         )
         self.conn.commit()
 
@@ -418,6 +429,16 @@ class Database:
             (product_id,),
         ).fetchall()
         return [_to_test(r) for r in rows]
+
+    def tests_for_creative(self, creative_id: str) -> list[models.Test]:
+        rows = self.conn.execute(
+            "SELECT * FROM tests WHERE creative_id=? ORDER BY date", (creative_id,),
+        ).fetchall()
+        return [_to_test(r) for r in rows]
+
+    def delete_test(self, test_id: str) -> None:
+        self.conn.execute("DELETE FROM tests WHERE id=?", (test_id,))
+        self.conn.commit()
 
     def latest_result(self, product_id: str) -> Optional[models.Result]:
         row = self.conn.execute(
@@ -494,7 +515,9 @@ def _to_test(r: sqlite3.Row) -> models.Test:
     return models.Test(
         id=r["id"], creative_id=r["creative_id"], date=r["date"], spend=r["spend"],
         impressions=r["impressions"], three_sec_vr=r["three_sec_vr"], ctr=r["ctr"],
-        atc=r["atc"], cvr=r["cvr"], roas=r["roas"],
+        atc=r["atc"], cvr=r["cvr"], roas=r["roas"], clicks=r["clicks"],
+        orders=r["orders"], revenue=r["revenue"], refunds=r["refunds"],
+        source=r["source"] or "manual",
     )
 
 

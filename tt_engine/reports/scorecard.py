@@ -112,12 +112,24 @@ def render_scorecard(sr: ScoredRecord) -> str:
             f"- gross profit: ${e.sell_price:.2f} − ${e.landed_cost:.2f} − ${e.fee:.2f} = "
             f"**${e.gross_profit:.2f}** → margin **{e.gross_margin*100:.0f}%** "
             f"(floor {MARGIN_FLOOR*100:.0f}%)",
-            f"- break-even ROAS: ${e.sell_price:.2f} ÷ ${e.gross_profit:.2f} = "
+            f"- contribution per order (also counts other platform fees, creator "
+            f"commission, discounts and refunds): **${e.contribution:.2f}** → "
+            f"**{e.contribution_margin*100:.0f}%** contribution margin "
+            f"(floor {MARGIN_FLOOR*100:.0f}%)",
+        ]
+        if e.unit is not None:
+            lines += [f"    - {label}: {amount:+.2f}" + (f" ({src})" if src else "")
+                      for label, amount, src in e.unit.waterfall()[1:-1]]
+            be_div = e.unit.net_price
+        else:
+            be_div = e.sell_price
+        lines += [
+            f"- break-even ROAS: ${be_div:.2f} ÷ ${e.contribution:.2f} = "
             f"**{e.breakeven_roas:.2f}**",
-            f"- max allowable CAC: **${e.max_cac:.2f}** (spend more per customer and you "
+            f"- max allowable CAC: **${e.max_cac:.2f}** (spend more per order and you "
             "lose on every sale)",
         ]
         if e.return_rate is not None:
-            lines.append(f"- return-risk prior: {e.return_rate*100:.0f}% → expected profit "
-                         f"after returns ${e.profit_after_returns:.2f}")
+            lines.append(f"- refund rate used: {e.return_rate*100:.0f}% "
+                         "(category prior until your own orders replace it)")
     return "\n".join(lines) + "\n"

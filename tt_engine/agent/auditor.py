@@ -148,15 +148,13 @@ def check_landed_costs(db: Database) -> list[Finding]:
 
 
 def _breakeven_roas(db: Database, product_id: str) -> float:
-    """The break-even the kill timer measures against. Infinity when there is no real
-    landed cost — the engine refuses to invent one, so no test can be judged either."""
-    suppliers = db.suppliers_for(product_id)
-    metrics = db.metrics_for(product_id)
-    if not suppliers or not metrics:
+    """The break-even the kill timer measures against: contribution after every fee,
+    commission and refund (economics.product). Infinity when there is no real landed
+    cost — the engine refuses to invent one, so no test can be judged either."""
+    if not db.suppliers_for(product_id):
         return float("inf")
-    from ..economics import compute_economics
-    best = min(suppliers, key=lambda s: s.cost + s.ship_cost)
-    return compute_economics(metrics[-1].price, best.cost, best.ship_cost).breakeven_roas
+    from ..economics.product import breakeven_for
+    return breakeven_for(db, product_id)
 
 
 def check_test_discipline(db: Database) -> list[Finding]:

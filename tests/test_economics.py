@@ -1,3 +1,5 @@
+import pytest
+
 from tt_engine.economics import MARGIN_FLOOR, Offer, apply_offer, compute_economics
 
 
@@ -9,9 +11,12 @@ def test_basic_unit_economics():
     assert round(e.gross_profit, 2) == round(24.99 - 7.5 - e.fee, 2)
     assert e.gross_margin > 0.55
     assert e.meets_floor
-    # break-even ROAS and max CAC
-    assert abs(e.breakeven_roas - e.sell_price / e.gross_profit) < 1e-6
-    assert e.max_cac == e.gross_profit
+    # Break-even ROAS and max CAC come from CONTRIBUTION (fees, buffer and refunds
+    # included), never from the referral-only gross profit.
+    assert e.contribution < e.gross_profit
+    assert abs(e.breakeven_roas - e.sell_price / e.contribution) < 1e-6
+    assert e.max_cac == pytest.approx(e.contribution)
+    assert e.breakeven_roas > e.sell_price / e.gross_profit
 
 
 def test_thin_margin_fails_floor():

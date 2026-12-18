@@ -13,7 +13,7 @@ from ..db import Database
 # Appendix A column order.
 COLUMNS = [
     "name", "category", "supplier_cost", "ship_days", "sell_price", "gross_margin_pct",
-    "breakeven_roas", "units_per_day", "wow_growth_pct", "seller_count", "promo_video_count",
+    "contribution_margin_pct", "breakeven_roas", "units_per_day", "wow_growth_pct", "seller_count", "promo_video_count",
     "window_days", "viral_demo", "market_demand", "competition_timing", "economics",
     "content_potential", "brand_potential", "total", "gates_passed", "verdict", "date_scored",
 ]
@@ -44,6 +44,7 @@ def board_rows(db: Database, threshold: float | None = None) -> list[dict]:
             "ship_days": best.ship_days if best else "",
             "sell_price": latest.price,
             "gross_margin_pct": round(sr.economics.gross_margin * 100, 1),
+            "contribution_margin_pct": round(sr.economics.contribution_margin * 100, 1),
             "breakeven_roas": ("inf" if sr.economics.breakeven_roas == float("inf")
                                else round(sr.economics.breakeven_roas, 2)),
             "units_per_day": round(m.velocity_7d, 0),

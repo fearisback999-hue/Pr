@@ -85,7 +85,7 @@ def test_branded_and_prohibited_block(db):
 
 
 def test_a_clean_product_is_ready(db):
-    _add(db, price=29.99)
+    _add(db, price=34.99)   # clears the 45% floor after fees AND refunds
     assert build_listing(db, "P-BAR").ready
 
 
@@ -114,7 +114,7 @@ def test_kit_copy_passes_compliance_in_every_category(db, category):
 
 
 def test_no_fake_reference_price(db):
-    _add(db, price=29.99)
+    _add(db, price=34.99)   # clears the 45% floor after fees AND refunds
     assert "fake strikethrough price" in build_listing(db, "P-BAR").render()
 
 
@@ -130,7 +130,7 @@ def test_shop_page_and_nav(db):
     from tt_engine.web.server import page_product, page_shop
     assert ("Shop", "/shop") in _NAV
     assert "No products yet" in page_shop(db)
-    _add(db, price=29.99)
+    _add(db, price=34.99)   # clears the 45% floor after fees AND refunds
     assert "ready to list" in page_shop(db)
     kit_html = page_shop(db, "P-BAR")
     assert "Floor 45%" in kit_html and "<pre>" in kit_html  # copy-ready

@@ -1,6 +1,6 @@
 """Hard gates (Part 3) — auto-disqualify regardless of total.
 
-  • margin below ~45%
+  • contribution margin below ~45% (after fees, commission, discounts, refunds)
   • any return-risk red flag
   • branded / trademarked item
   • restricted TikTok category
@@ -36,9 +36,10 @@ def check_gates(inp: ScoringInputs) -> GateResult:
         failures.append(
             "no real landed cost on file — margin unverifiable (add a supplier: `add-supplier`)"
         )
-    elif inp.economics.gross_margin < MARGIN_FLOOR:
+    elif inp.economics.contribution_margin < MARGIN_FLOOR:
         failures.append(
-            f"margin {inp.economics.gross_margin*100:.0f}% below {MARGIN_FLOOR*100:.0f}% floor"
+            f"contribution margin {inp.economics.contribution_margin*100:.0f}% below "
+            f"{MARGIN_FLOOR*100:.0f}% floor (after fees, commission and refunds)"
         )
     rr = inp.economics.return_rate
     if rr is not None and rr >= RETURN_RISK_RED_FLAG:

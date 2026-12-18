@@ -1737,13 +1737,8 @@ def page_advertising(db: Database) -> str:
         if not tests:
             continue
         summary = summarize_tests(p.id, tests)
-        suppliers = db.suppliers_for(p.id)
-        metrics = db.metrics_for(p.id)
-        be = float("inf")
-        if suppliers and metrics:
-            from ..economics import compute_economics
-            best = min(suppliers, key=lambda s: s.cost + s.ship_cost)
-            be = compute_economics(metrics[-1].price, best.cost, best.ship_cost).breakeven_roas
+        from ..economics.product import breakeven_for
+        be = breakeven_for(db, p.id) if db.suppliers_for(p.id) else float("inf")
         hours, _ = hours_below_breakeven(tests, be)
         timer = (f"<span class=bad>{hours:.0f}h / {KILL_HOURS:.0f}h</span>" if hours
                  else "<span class=good>clear</span>")

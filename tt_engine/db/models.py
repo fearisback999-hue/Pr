@@ -79,6 +79,10 @@ class Creative:
 
 @dataclass
 class Test:
+    """One creative's results for one day. Counts (clicks, orders, revenue, refunds)
+    are the truth when present; the rates are kept for rows logged before counts
+    existed and are turned back into counts for aggregation (clicks ≈ ctr × impressions,
+    revenue ≈ roas × spend)."""
     id: str
     creative_id: str
     date: str
@@ -89,6 +93,27 @@ class Test:
     atc: Optional[float] = None
     cvr: Optional[float] = None
     roas: Optional[float] = None
+    clicks: Optional[int] = None
+    orders: Optional[int] = None
+    revenue: Optional[float] = None
+    refunds: Optional[int] = None
+    source: str = "manual"
+
+    @property
+    def revenue_value(self) -> Optional[float]:
+        if self.revenue is not None:
+            return self.revenue
+        if self.roas is not None:
+            return self.roas * self.spend
+        return None
+
+    @property
+    def clicks_value(self) -> Optional[float]:
+        if self.clicks is not None:
+            return float(self.clicks)
+        if self.ctr is not None and self.impressions:
+            return self.ctr * self.impressions
+        return None
 
 
 @dataclass

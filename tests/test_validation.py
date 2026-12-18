@@ -27,9 +27,16 @@ def test_kill_on_low_ctr_not_improving():
     assert d.decision == "kill"
 
 
-def test_kill_on_high_refunds():
+def test_refunds_between_5_and_10_percent_mean_fix_not_scale():
     tests = _tests([0.02, 0.021, 0.022], [2.0, 2.1, 2.2])
     d = decide(summarize_tests("P", tests), breakeven_roas=1.6, refund_rate=0.08)
+    assert d.decision == "fix"
+    assert any("refund" in r for r in d.reasons)
+
+
+def test_kill_on_high_refunds():
+    tests = _tests([0.02, 0.021, 0.022], [2.0, 2.1, 2.2])
+    d = decide(summarize_tests("P", tests), breakeven_roas=1.6, refund_rate=0.12)
     assert d.decision == "kill"
     assert any("refund" in r for r in d.reasons)
 

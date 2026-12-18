@@ -139,7 +139,9 @@ def economics(inp: ScoringInputs) -> tuple[float, dict[str, float]]:
         # No real landed cost on file — refuse to score rather than guess (the spec's
         # hard rule: these numbers gate real money). 0/20 with the reason in the breakdown.
         return 0.0, {"NOT_SCORED_no_landed_cost": 0.0}
-    margin = clamp((e.gross_margin - 0.40) / (0.70 - 0.40), 0, 1)  # 40%→0, 70%→full
+    # Contribution margin (after fees, commission, discounts and refunds) runs ~5 points
+    # under the old referral-only margin, so the scale shifts with it: 35%→0, 65%→full.
+    margin = clamp((e.contribution_margin - 0.35) / (0.65 - 0.35), 0, 1)
     # Lower break-even ROAS is more feasible vs category CAC. 1.5→full, 5+→0.
     if e.breakeven_roas == float("inf"):
         feasibility = 0.0
@@ -148,7 +150,7 @@ def economics(inp: ScoringInputs) -> tuple[float, dict[str, float]]:
     rr = e.return_rate if e.return_rate is not None else 0.05  # assume moderate if unknown
     return_inv = 1 - clamp(rr / 0.10, 0, 1)
     return _weighted({
-        "gross_margin": (margin, 7),
+        "contribution_margin": (margin, 7),
         "breakeven_roas": (feasibility, 5),
         "return_risk_inv": (return_inv, 6),
         "impulse_price_band": (_price_band(e.sell_price), 2),

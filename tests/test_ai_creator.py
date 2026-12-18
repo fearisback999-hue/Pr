@@ -73,9 +73,11 @@ def test_plan_lane_economics_price_the_affiliate_cut():
     lanes = {ln.label: ln for ln in plan.lanes}
     organic = lanes["persona organic (Spark-assisted)"]
     affiliate = lanes[f"affiliate UGC ({DEFAULT_AFFILIATE_RATE:.0%})"]
-    # The persona keeps exactly the affiliate commission per order.
+    # The persona keeps the commission on every order that isn't refunded
+    # (commission is reversed on refunds; 6% planning refund rate).
+    from tt_engine.economics.contribution import DEFAULT_REFUND_RATE
     assert organic.profit_per_order - affiliate.profit_per_order == pytest.approx(
-        39.99 * DEFAULT_AFFILIATE_RATE, abs=0.02)
+        39.99 * DEFAULT_AFFILIATE_RATE * (1 - DEFAULT_REFUND_RATE), abs=0.02)
     assert "keeps the" in plan.lane_note
     # And it never pretends organic reach is free.
     assert "earned" in organic.note

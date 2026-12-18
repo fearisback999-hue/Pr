@@ -64,10 +64,17 @@ def ingest(db: Database, feed=None, lookback: int = 35) -> list[FeedRecord]:
 
 
 def economics_for(db: Database, product: models.Product, latest_price: float) -> Economics:
-    """Use the best (lowest-landed) known supplier. If none is on file we REFUSE to guess
-    (no placeholder landed costs — those numbers gate real money): economics comes back
-    flagged `landed_known=False`, the Economics sub-score is withheld, and the margin gate
-    fails as unverifiable. Return-risk is a category prior until you measure your own."""
+    """Contribution economics at your listing price (the market price until you set
+    one), with your saved fee assumptions and your measured refund rate once you have
+    orders. Uses the best (lowest-landed) known supplier. If none is on file we REFUSE
+    to guess (no placeholder landed costs — those numbers gate real money): economics
+    comes back flagged `landed_known=False`, the Economics sub-score is withheld, and
+    the margin gate fails as unverifiable."""
+    from .economics.product import product_economics
+    if db.get_product(product.id) is not None:
+        econ = product_economics(db, product.id, latest_price)
+        if econ is not None:
+            return econ
     suppliers = db.suppliers_for(product.id)
     rr = return_rate_for(product.category, product.reviews)
     if suppliers:

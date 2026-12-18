@@ -41,7 +41,7 @@ def test_manual_loop_end_to_end(tmp_path, capsys):
     capsys.readouterr()
     assert _run(db_path, "validate", "P-CLOUD") == 0
     text = capsys.readouterr().out
-    assert "[KILL]" in text and "48h" in text
+    assert "[STOP]" in text and "48h" in text
 
     # 5. Record the outcome; the monthly report picks it up.
     assert _run(db_path, "log-result", "P-CLOUD", "--decision", "kill",

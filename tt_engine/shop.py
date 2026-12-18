@@ -26,6 +26,15 @@ from .creative.category_styles import style_for
 from .creative.compliance import ComplianceReport, review_text
 from .db import Database, models
 from .economics.calculator import FEE_RATE, MARGIN_FLOOR, MARGIN_TARGET
+from .economics.contribution import (
+    DEFAULT_FEES,
+    DEFAULT_REFUND_RATE,
+    FeeAssumptions,
+    load_fees,
+    price_for_contribution_margin,
+    unit_economics,
+)
+from .economics.product import listing_price, refund_estimate
 from .sourcing import IMPULSE_CEILING, is_prohibited, rank_suppliers
 
 # An example creator commission for the price table. You choose the real rate in
@@ -108,17 +117,32 @@ def _charm(x: float) -> float:
     return round(up if up >= x else math.ceil(x) + 0.99, 2)
 
 
-def price_for_margin(landed: float, margin: float, extra_rate: float = 0.0) -> float:
-    """The lowest price that keeps `margin` after the referral fee (+ any extra % of
-    price, e.g. a creator commission). Raises when the fees eat the whole price."""
-    keep = 1.0 - FEE_RATE - extra_rate - margin
-    if keep <= 0:
-        raise ValueError("fees plus margin are 100% of the price — no price works")
-    return landed / keep
+def _stack(fees: Optional[FeeAssumptions], extra_rate: float) -> FeeAssumptions:
+    """Your fee stack with creator commission either paid on every order or on none."""
+    f = fees or DEFAULT_FEES
+    if extra_rate:
+        return f.with_values(affiliate_rate=extra_rate, affiliate_share=1.0)
+    return f.with_values(affiliate_share=0.0)
 
 
-def margin_at(price: float, landed: float, extra_rate: float = 0.0) -> float:
-    return (price - landed - price * (FEE_RATE + extra_rate)) / price if price else 0.0
+def price_for_margin(landed: float, margin: float, extra_rate: float = 0.0,
+                     fees: Optional[FeeAssumptions] = None,
+                     refund_rate: Optional[float] = None) -> float:
+    """The lowest price whose CONTRIBUTION margin reaches `margin`: after the referral
+    fee, the other-fees buffer and refunds (+ `extra_rate` of price paid to a creator on
+    every order). Raises when fees, refunds and margin eat the whole price."""
+    return price_for_contribution_margin(landed, margin, _stack(fees, extra_rate),
+                                         refund_rate)
+
+
+def margin_at(price: float, landed: float, extra_rate: float = 0.0,
+              fees: Optional[FeeAssumptions] = None,
+              refund_rate: Optional[float] = None) -> float:
+    """Contribution margin at `price` (same stack as price_for_margin)."""
+    if not price:
+        return 0.0
+    return unit_economics(price, landed, 0.0, _stack(fees, extra_rate),
+                          refund_rate).contribution_margin
 
 
 @dataclass
@@ -129,26 +153,34 @@ class PriceAdvice:
     target: float              # price at MARGIN_TARGET
     floor_with_aff: float      # same, with EXAMPLE_COMMISSION paid to creators
     target_with_aff: float
+    fees: FeeAssumptions = field(default_factory=FeeAssumptions)
+    refund_rate: Optional[float] = None
 
     @property
     def current_margin(self) -> Optional[float]:
-        return margin_at(self.current, self.landed) if self.current else None
+        if not self.current:
+            return None
+        return margin_at(self.current, self.landed, 0.0, self.fees, self.refund_rate)
 
     @property
     def notes(self) -> list[str]:
         out = []
         m = self.current_margin
         if self.current is not None and m is not None:
-            m_aff = margin_at(self.current, self.landed, EXAMPLE_COMMISSION)
+            m_aff = margin_at(self.current, self.landed, EXAMPLE_COMMISSION, self.fees,
+                              self.refund_rate)
             verdict = ("below the floor — raise the price or drop the product"
                        if m < MARGIN_FLOOR else "clears the floor")
-            out.append(f"At your price ${self.current:.2f}: {m:.0%} margin ({verdict}); "
+            out.append(f"At ${self.current:.2f}: {m:.0%} contribution margin ({verdict}); "
                        f"{m_aff:.0%} if you pay creators {EXAMPLE_COMMISSION:.0%}.")
         if self.target > IMPULSE_CEILING:
             out.append(f"The target is above ${IMPULSE_CEILING:.0f}, where impulse "
                        "buying gets harder — the demo has to work harder.")
-        out.append("Payment processing (a few %) isn't in these numbers — price a "
-                   "little above the floor, not on it.")
+        rr = DEFAULT_REFUND_RATE if self.refund_rate is None else self.refund_rate
+        out.append(f"Margins here are after the {self.fees.referral_rate:.0%} referral fee, "
+                   f"a {self.fees.other_fee_rate:.0%} other-fees buffer and {rr:.0%} "
+                   "refunds. Replace the estimates with your statement and order data "
+                   "(`fees`) as soon as you have them.")
         out.append("No 'was' price you never charged. A fake strikethrough price is "
                    "deceptive pricing.")
         return out
@@ -192,12 +224,14 @@ class ListingKit:
                       f"first: `add-supplier {p.id} --cost X --ship-cost Y`.", ""]
         else:
             pr = self.price
-            lines += [f"Landed cost ${pr.landed:.2f} · referral fee {FEE_RATE:.0%}", "",
+            lines += [f"Landed cost ${pr.landed:.2f} · referral fee "
+                      f"{pr.fees.referral_rate:.0%} · prices clear the margin after fees "
+                      "and refunds", "",
                       f"| | No creator commission | With {EXAMPLE_COMMISSION:.0%} commission |",
                       "|---|---|---|",
-                      f"| Floor ({MARGIN_FLOOR:.0%} margin) | ${pr.floor:.2f} "
+                      f"| Floor ({MARGIN_FLOOR:.0%} contribution) | ${pr.floor:.2f} "
                       f"| ${pr.floor_with_aff:.2f} |",
-                      f"| Target ({MARGIN_TARGET:.0%} margin) | ${pr.target:.2f} "
+                      f"| Target ({MARGIN_TARGET:.0%} contribution) | ${pr.target:.2f} "
                       f"| ${pr.target_with_aff:.2f} |", ""]
             lines += [f"- {n}" for n in pr.notes] + [""]
         lines += ["## Photos — shoot these on the real sample", ""]
@@ -220,15 +254,22 @@ def _best_landed(db: Database, product_id: str) -> Optional[float]:
     return landed if landed > 0 else None
 
 
-def _price_advice(landed: Optional[float], current: Optional[float]) -> Optional[PriceAdvice]:
+def _price_advice(landed: Optional[float], current: Optional[float],
+                  fees: Optional[FeeAssumptions] = None,
+                  refund_rate: Optional[float] = None) -> Optional[PriceAdvice]:
     if landed is None:
         return None
+    f = fees or DEFAULT_FEES
+
+    def price(margin: float, extra: float = 0.0) -> float:
+        return _charm(price_for_margin(landed, margin, extra, f, refund_rate))
+
     return PriceAdvice(
         landed=landed, current=current,
-        floor=_charm(price_for_margin(landed, MARGIN_FLOOR)),
-        target=_charm(price_for_margin(landed, MARGIN_TARGET)),
-        floor_with_aff=_charm(price_for_margin(landed, MARGIN_FLOOR, EXAMPLE_COMMISSION)),
-        target_with_aff=_charm(price_for_margin(landed, MARGIN_TARGET, EXAMPLE_COMMISSION)),
+        floor=price(MARGIN_FLOOR), target=price(MARGIN_TARGET),
+        floor_with_aff=price(MARGIN_FLOOR, EXAMPLE_COMMISSION),
+        target_with_aff=price(MARGIN_TARGET, EXAMPLE_COMMISSION),
+        fees=f, refund_rate=refund_rate,
     )
 
 
@@ -251,12 +292,14 @@ def build_listing(db: Database, product_id: str) -> Optional[ListingKit]:
     if landed is None:
         blockers.append("No landed cost on file, so no honest price. Get the supplier's "
                         "real cost and shipping first.")
-    metrics = db.metrics_for(product_id)
-    current = metrics[-1].price if metrics and metrics[-1].price else None
-    price = _price_advice(landed, current)
+    current, _ = listing_price(db, product_id)
+    current = current or None
+    refund, _, _ = refund_estimate(db, product)
+    price = _price_advice(landed, current, load_fees(db), refund)
     if price and price.current_margin is not None and price.current_margin < MARGIN_FLOOR:
-        blockers.append(f"At ${current:.2f} the margin is {price.current_margin:.0%}, "
-                        f"under the {MARGIN_FLOOR:.0%} floor. Use the floor price or higher.")
+        blockers.append(f"At ${current:.2f} the contribution margin is "
+                        f"{price.current_margin:.0%}, under the {MARGIN_FLOOR:.0%} floor. "
+                        "Use the floor price or higher.")
 
     titles = [
         f"{short} — [main feature] — [size or fit]",

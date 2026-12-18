@@ -1,12 +1,15 @@
-"""Part 9 — 30-Day Validation Framework. Watch leading indicators in order:
-3-second view rate → CTR → add-to-cart → ROAS. Then cut losers and pour into winners.
-Thresholds are starting heuristics; calibrate them with your own results (Part 13)."""
+"""Part 9 — the validation framework. Watch the funnel in order (hook → click → order →
+refund) and judge every product and video on contribution profit, with sample sizes
+taken into account. Thresholds are starting heuristics; recalibrate with your results."""
 
+from .bayes import ProfitOdds, RateEstimate, profit_odds, shrunk_rate
 from .framework import (
     KILL_CTR,
     KILL_HOURS,
     KILL_REFUND,
+    MIN_ORDERS_TO_SCALE,
     SCALE_CTR,
+    STOP_REFUND,
     WEEK_PLAN,
     TestSummary,
     ValidationDecision,
@@ -18,5 +21,6 @@ from .framework import (
 __all__ = [
     "ValidationDecision", "TestSummary", "summarize_tests", "decide",
     "hours_below_breakeven", "WEEK_PLAN", "KILL_CTR", "SCALE_CTR", "KILL_REFUND",
-    "KILL_HOURS",
+    "KILL_HOURS", "STOP_REFUND", "MIN_ORDERS_TO_SCALE", "ProfitOdds", "RateEstimate",
+    "profit_odds", "shrunk_rate",
 ]

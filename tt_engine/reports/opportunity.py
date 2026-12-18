@@ -146,7 +146,8 @@ def render_winners(
             f"{window_band(s.window_days)} (~{s.window_days:.0f}d runway)",
             f"    why:   momentum x{m.momentum_ratio:.2f}, WoW {m.wow_growth*100:+.0f}%, "
             f"accelerating; saturation {p.trigger.saturation.index:.0f}/100 with room",
-            f"    money: {e.gross_margin*100:.0f}% margin · ${e.gross_profit:.2f} profit/unit · "
+            f"    money: {e.contribution_margin*100:.0f}% contribution margin · "
+            f"${e.contribution:.2f}/order after fees & refunds · "
             f"break-even ROAS {e.breakeven_roas:.2f} · max CAC ${e.max_cac:.2f}",
             f"    pull:  {p.psych.spine.split('. ')[0]}.",
         ]

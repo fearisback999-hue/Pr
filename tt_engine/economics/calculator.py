@@ -1,20 +1,31 @@
-"""The unit economics. Every number here is computed from inputs — nothing guessed."""
+"""Unit economics. Every number is computed from inputs, nothing guessed.
+
+Two views of the same order:
+  • gross_* : price − landed cost − referral fee. The simple view, kept for reference.
+  • contribution : what is left after ALL of it: referral fee, other platform fees,
+    creator commission, seller discounts and refunds (see contribution.py).
+
+Every decision uses contribution: the margin gate, break-even ROAS, max CAC, and the
+kill/scale rules. A product can look fine at the gross view and still lose money on
+every order once commission and refunds are counted. That gap is what this fixes.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
-FEE_RATE = 0.06        # TikTok Shop referral fee (Part 5). Verified July 2026 — TikTok
-                       # Seller Center: 6% flat on most US categories (select jewelry
-                       # items run 5%; new sellers get a promotional 3% for 30 days
-                       # after their first sale within 60 days of onboarding). On top of
-                       # this, TikTok also charges a ~1–3.8% payment-processing fee, and
-                       # affiliate creator commissions (10–30%, category-dependent) are a
-                       # separate, seller-chosen cost — neither is folded into this
-                       # constant, so true take-rate runs meaningfully higher than 6%.
-                       # Reverify before trusting: fee schedules change without much notice.
-MARGIN_FLOOR = 0.45    # hard floor — below this the product is disqualified (Part 3 gate)
+from .contribution import (
+    DEFAULT_FEES,
+    ESTIMATE,
+    YOURS,
+    FeeAssumptions,
+    UnitEconomics,
+    unit_economics,
+)
+
+FEE_RATE = DEFAULT_FEES.referral_rate  # TikTok Shop US referral fee, most categories (6%)
+MARGIN_FLOOR = 0.45    # contribution margin below this disqualifies the product
 MARGIN_TARGET = 0.60   # aim here or better
 
 
@@ -25,28 +36,34 @@ class Economics:
     ship_cost: float
     fee_rate: float
     landed_cost: float          # supplier + shipping
-    fee: float                  # fee_rate * sell_price
-    gross_profit: float         # sell_price − landed_cost − fee
-    gross_margin: float         # gross_profit / sell_price
-    breakeven_roas: float       # sell_price / gross_profit (what ads must return to not lose)
-    max_cac: float              # = gross_profit; spend more to acquire and you lose per sale
+    fee: float                  # referral fee in $ (fee_rate × price)
+    gross_profit: float         # price − landed − referral fee (the simple view)
+    gross_margin: float         # gross_profit / price
+    breakeven_roas: float       # net price ÷ contribution: what ads must return to not lose
+    max_cac: float              # = contribution; pay more per order and you lose money
     return_rate: Optional[float] = None
-    profit_after_returns: Optional[float] = None  # expected gross profit net of refunds
+    profit_after_returns: Optional[float] = None  # = contribution (kept for old callers)
     landed_known: bool = True   # False = no real supplier cost on file → refuse to score
+    contribution: float = 0.0           # expected $ per order before ads, full stack
+    contribution_margin: float = 0.0    # contribution / net price
+    unit: Optional[UnitEconomics] = None
 
     @property
     def meets_floor(self) -> bool:
-        return self.landed_known and self.gross_margin >= MARGIN_FLOOR
+        return self.landed_known and self.contribution_margin >= MARGIN_FLOOR
 
     @property
     def summary(self) -> str:
         if not self.landed_known:
             return (f"${self.sell_price:.2f} sell · landed cost UNKNOWN — economics not "
                     f"scored (add a real supplier cost: `add-supplier`)")
+        be = ("never" if self.breakeven_roas == float("inf")
+              else f"{self.breakeven_roas:.2f}")
         s = (
             f"${self.sell_price:.2f} sell · ${self.landed_cost:.2f} landed · "
-            f"{self.gross_margin*100:.0f}% margin · ${self.gross_profit:.2f} profit/unit · "
-            f"break-even ROAS {self.breakeven_roas:.2f} · max CAC ${self.max_cac:.2f}"
+            f"{self.contribution_margin*100:.0f}% contribution margin · "
+            f"${self.contribution:.2f} contribution/order · "
+            f"break-even ROAS {be} · max CAC ${self.max_cac:.2f}"
         )
         if self.return_rate is not None:
             s += f" · returns {self.return_rate*100:.0f}%"
@@ -70,24 +87,49 @@ def compute_economics(
     ship_cost: float = 0.0,
     fee_rate: float = FEE_RATE,
     return_rate: Optional[float] = None,
+    fees: Optional[FeeAssumptions] = None,
+    refund_source: str = ESTIMATE,
+    landed_source: str = YOURS,
+    price_source: str = YOURS,
 ) -> Economics:
+    """`fees` is your saved fee stack (economics.contribution.load_fees); without it the
+    published referral fee plus the planning defaults apply. `return_rate` is the share
+    of orders refunded; None means unknown and a 6% planning estimate is used for the
+    contribution math (the `return_rate` field stays None so callers can tell)."""
+    if fees is None:
+        fees = DEFAULT_FEES if fee_rate == DEFAULT_FEES.referral_rate else \
+            DEFAULT_FEES.with_values(referral_rate=fee_rate)
+    rate = fees.referral_rate
     landed_cost = supplier_cost + ship_cost
-    fee = sell_price * fee_rate
+    fee = sell_price * rate
     gross_profit = sell_price - landed_cost - fee
     gross_margin = gross_profit / sell_price if sell_price else 0.0
-    # Break-even ROAS and max CAC are undefined/meaningless when profit ≤ 0.
-    breakeven_roas = sell_price / gross_profit if gross_profit > 0 else float("inf")
-    max_cac = max(gross_profit, 0.0)
 
-    profit_after_returns = None
-    if return_rate is not None:
-        # A refund loses the gross profit and (typically) the landed cost on that unit.
-        loss_per_return = gross_profit + landed_cost
-        profit_after_returns = gross_profit - return_rate * loss_per_return
-
+    unit = unit_economics(sell_price, supplier_cost, ship_cost, fees, return_rate,
+                          refund_source=refund_source, landed_source=landed_source,
+                          price_source=price_source)
     return Economics(
         sell_price=sell_price, supplier_cost=supplier_cost, ship_cost=ship_cost,
-        fee_rate=fee_rate, landed_cost=landed_cost, fee=fee, gross_profit=gross_profit,
-        gross_margin=gross_margin, breakeven_roas=breakeven_roas, max_cac=max_cac,
-        return_rate=return_rate, profit_after_returns=profit_after_returns,
+        fee_rate=rate, landed_cost=landed_cost, fee=fee, gross_profit=gross_profit,
+        gross_margin=gross_margin, breakeven_roas=unit.breakeven_roas,
+        max_cac=max(unit.contribution, 0.0), return_rate=return_rate,
+        profit_after_returns=unit.contribution, contribution=unit.contribution,
+        contribution_margin=unit.contribution_margin, unit=unit,
+    )
+
+
+def add_profit(econ: Economics, extra: float) -> Economics:
+    """Fold a fixed extra profit per order (e.g. an expected upsell) into both views."""
+    contribution = econ.contribution + extra
+    net = econ.unit.net_price if econ.unit else econ.sell_price
+    gross = econ.gross_profit + extra
+    return replace(
+        econ,
+        gross_profit=gross,
+        gross_margin=gross / econ.sell_price if econ.sell_price else 0.0,
+        contribution=contribution,
+        contribution_margin=contribution / net if net else 0.0,
+        breakeven_roas=net / contribution if contribution > 0 else float("inf"),
+        max_cac=max(contribution, 0.0),
+        profit_after_returns=contribution,
     )
