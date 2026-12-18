@@ -195,6 +195,27 @@ CREATE TABLE IF NOT EXISTS restyle_jobs (
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Competitor ad teardowns: what you saw in other sellers' ads, entered by hand or from
+-- your own CSV. Studied for patterns, never copied, never scraped.
+CREATE TABLE IF NOT EXISTS teardowns (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id   TEXT NOT NULL,
+    date         TEXT NOT NULL,
+    competitor   TEXT NOT NULL DEFAULT '',
+    url          TEXT NOT NULL DEFAULT '',
+    format       TEXT NOT NULL DEFAULT '',
+    hook_text    TEXT NOT NULL DEFAULT '',
+    hook_type    TEXT NOT NULL DEFAULT '',
+    problem      TEXT NOT NULL DEFAULT '',
+    visual       TEXT NOT NULL DEFAULT '',
+    objections   TEXT NOT NULL DEFAULT '[]',   -- JSON list
+    weaknesses   TEXT NOT NULL DEFAULT '[]',   -- JSON list
+    cta          TEXT NOT NULL DEFAULT '',
+    running_days INTEGER,
+    evidence     TEXT NOT NULL DEFAULT '',
+    notes        TEXT NOT NULL DEFAULT ''
+);
+
 CREATE INDEX IF NOT EXISTS idx_metrics_date ON product_daily_metrics(date);
 CREATE INDEX IF NOT EXISTS idx_scores_total ON scores(total);
 

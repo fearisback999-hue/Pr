@@ -1248,6 +1248,90 @@ def cmd_concepts(args) -> int:
     return 0
 
 
+def cmd_teardown(args) -> int:
+    """Note one competitor ad you watched (or delete a note). Never scrapes."""
+    from .research.teardowns import add_teardown
+    with _db(args) as db:
+        if args.delete is not None:
+            ok = db.delete_teardown(args.delete)
+            print(f"deleted teardown {args.delete}" if ok
+                  else f"no teardown with id {args.delete}")
+            return 0 if ok else 1
+        try:
+            t = add_teardown(db, args.product_id, competitor=args.competitor or "",
+                             url=args.url or "", format=args.format or "",
+                             hook=args.hook or "", hook_type=args.hook_type or "",
+                             problem=args.problem or "", visual=args.visual or "",
+                             objections=args.objection or [],
+                             weaknesses=args.weakness or [], cta=args.cta or "",
+                             running_days=args.running_days, evidence=args.evidence or "",
+                             notes=args.notes or "", on_date=args.date)
+        except ValueError as e:
+            print(f"error: {e}")
+            return 1
+        print(f"saved teardown {t.id} for {t.product_id}. "
+              f"`intel {t.product_id}` shows the patterns.")
+    return 0
+
+
+def cmd_import_teardowns(args) -> int:
+    from .research.teardowns import import_teardowns_csv
+    with _db(args) as db:
+        try:
+            res = import_teardowns_csv(db, args.file, product_id=args.product,
+                                       dry_run=args.dry_run)
+        except (OSError, ValueError) as e:
+            print(f"error: {e}")
+            return 1
+        print(res.render(), end="")
+    return 0
+
+
+def cmd_intel(args) -> int:
+    """Competitor patterns, gaps and a plan for a better ad (from your teardowns)."""
+    from .creative.concept_lab import load_facts
+    from .research.teardowns import analyze, too_close
+    with _db(args) as db:
+        if db.get_product(args.product_id) is None:
+            print(f"no product '{args.product_id}'. Run `board` for the list.")
+            return 1
+        intel = analyze(db, args.product_id, load_facts(db, args.product_id))
+        if args.check:
+            hit = too_close(args.check, intel.competitor_lines())
+            if hit:
+                who, theirs, ratio = hit
+                print(f"TOO CLOSE: {ratio:.0%} like {who}'s line \"{theirs}\". "
+                      "Write your own.")
+                return 1
+            print("OK: not close to any competitor line on file.")
+            return 0
+        print(intel.render(), end="")
+    return 0
+
+
+def cmd_dossier(args) -> int:
+    """Every product on the 12 criteria, verified vs estimated, strongest first."""
+    from .research.dossier import all_dossiers, build_dossier, render_ranking
+    with _db(args) as db:
+        if args.product_id:
+            from .performance.ledger import portfolio
+            d = build_dossier(db, args.product_id, results=portfolio(db))
+            if d is None:
+                print(f"no product '{args.product_id}'. Run `board` for the list.")
+                return 1
+            text = d.render()
+        else:
+            text = render_ranking(all_dossiers(db, top=args.top), detail=not args.brief)
+        if args.out:
+            from pathlib import Path
+            Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out).write_text(text, encoding="utf-8")
+            print(f"wrote {args.out}")
+        else:
+            print(text, end="" if text.endswith("\n") else "\n")
+    return 0
+
+
 def cmd_expand(args) -> int:
     """Find products FROM a product — accessories, upgrades, companions, refills."""
     from .expand import expand, expand_all
@@ -2029,6 +2113,46 @@ def main(argv=None) -> int:
     p = sub.add_parser("learn", help="which hooks/styles/angles earn orders (your data)")
     p.add_argument("product_id", nargs="?", default="")
     p.set_defaults(func=cmd_learn)
+    p = sub.add_parser("teardown", help="note one competitor ad you watched (no scraping)")
+    p.add_argument("product_id", nargs="?", default="")
+    p.add_argument("--competitor", default=None, help="the seller or creator, e.g. @shop")
+    p.add_argument("--url", default=None, help="where you saw it (a note; never fetched)")
+    p.add_argument("--format", default=None, help="ugc_demo, demo, comparison, ...")
+    p.add_argument("--hook", default=None, help="their opening line")
+    p.add_argument("--hook-type", default=None)
+    p.add_argument("--problem", default=None, help="the customer problem it addresses")
+    p.add_argument("--visual", default=None, help="what makes it visually interesting")
+    p.add_argument("--objection", action="append", default=None,
+                   help="a buyer objection from its comments (repeatable)")
+    p.add_argument("--weakness", action="append", default=None,
+                   help="something the ad does poorly (repeatable)")
+    p.add_argument("--cta", default=None)
+    p.add_argument("--running-days", type=int, default=None,
+                   help="how long it has been running, if you know")
+    p.add_argument("--evidence", default=None,
+                   help="why you think it works, and where that came from")
+    p.add_argument("--notes", default=None)
+    p.add_argument("--date", default=None, help="when you saw it (default today)")
+    p.add_argument("--delete", type=int, default=None, metavar="ID",
+                   help="delete a teardown by id")
+    p.set_defaults(func=cmd_teardown)
+    p = sub.add_parser("import-teardowns", help="import your competitor-ad notes (CSV)")
+    p.add_argument("file")
+    p.add_argument("--product", default=None, help="put every row on this product")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_import_teardowns)
+    p = sub.add_parser("dossier",
+                       help="products ranked on the 12 criteria, verified vs estimated")
+    p.add_argument("product_id", nargs="?", default="")
+    p.add_argument("--top", type=int, default=None, help="only the strongest N")
+    p.add_argument("--brief", action="store_true", help="the ranking table only")
+    p.add_argument("--out", default=None, help="write it to a file")
+    p.set_defaults(func=cmd_dossier)
+    p = sub.add_parser("intel", help="competitor ad patterns, gaps and a better-ad plan")
+    p.add_argument("product_id")
+    p.add_argument("--check", default=None, metavar="TEXT",
+                   help="is this line too close to a competitor's?")
+    p.set_defaults(func=cmd_intel)
     p = sub.add_parser("concepts",
                        help="10–20 ad concepts, 3 labeled hooks each, weighted by profit")
     p.add_argument("product_id")

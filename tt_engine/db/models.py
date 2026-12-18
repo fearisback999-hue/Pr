@@ -124,3 +124,25 @@ class Result:
     refund_rate: Optional[float] = None
     roas: Optional[float] = None
     decision: Optional[str] = None
+
+
+@dataclass
+class Teardown:
+    """One competitor ad you studied. Entered by you from what you watched; the engine
+    never scrapes or downloads anyone's video."""
+    product_id: str
+    date: str
+    competitor: str = ""
+    url: str = ""                 # where you saw it (a note; never fetched)
+    format: str = ""              # one of the nine ad styles
+    hook_text: str = ""
+    hook_type: str = ""
+    problem: str = ""
+    visual: str = ""              # what makes it visually interesting
+    objections: list[str] = field(default_factory=list)   # from its comments
+    weaknesses: list[str] = field(default_factory=list)   # what it does poorly
+    cta: str = ""
+    running_days: Optional[int] = None    # how long it has been running, if you know
+    evidence: str = ""            # why you think it works, and where that came from
+    notes: str = ""
+    id: Optional[int] = None

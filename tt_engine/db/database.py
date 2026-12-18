@@ -195,6 +195,31 @@ class Database:
         return _to_creative(row) if row else None
 
     # ── import audit log ───────────────────────────────────────────────────────
+    # ── competitor teardowns ───────────────────────────────────────────────────
+    def add_teardown(self, t: models.Teardown) -> int:
+        cur = self.conn.execute(
+            """INSERT INTO teardowns(product_id, date, competitor, url, format, hook_text,
+                                     hook_type, problem, visual, objections, weaknesses,
+                                     cta, running_days, evidence, notes)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (t.product_id, t.date, t.competitor, t.url, t.format, t.hook_text,
+             t.hook_type, t.problem, t.visual, json.dumps(t.objections),
+             json.dumps(t.weaknesses), t.cta, t.running_days, t.evidence, t.notes),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def teardowns_for(self, product_id: str) -> list[models.Teardown]:
+        rows = self.conn.execute(
+            "SELECT * FROM teardowns WHERE product_id=? ORDER BY date, id", (product_id,)
+        ).fetchall()
+        return [_to_teardown(r) for r in rows]
+
+    def delete_teardown(self, teardown_id: int) -> bool:
+        cur = self.conn.execute("DELETE FROM teardowns WHERE id=?", (teardown_id,))
+        self.conn.commit()
+        return cur.rowcount > 0
+
     def log_import(self, source: str, filename: str, products: int,
                    metric_rows: int, rows_skipped: int) -> None:
         self.conn.execute(
@@ -525,4 +550,20 @@ def _to_result(r: sqlite3.Row) -> models.Result:
     return models.Result(
         product_id=r["product_id"], date=r["date"], net_margin=r["net_margin"],
         refund_rate=r["refund_rate"], roas=r["roas"], decision=r["decision"],
+    )
+
+
+def _to_teardown(r: sqlite3.Row) -> models.Teardown:
+    def _list(raw: str) -> list[str]:
+        try:
+            value = json.loads(raw or "[]")
+        except ValueError:
+            return []
+        return [str(v) for v in value] if isinstance(value, list) else []
+    return models.Teardown(
+        id=r["id"], product_id=r["product_id"], date=r["date"], competitor=r["competitor"],
+        url=r["url"], format=r["format"], hook_text=r["hook_text"], hook_type=r["hook_type"],
+        problem=r["problem"], visual=r["visual"], objections=_list(r["objections"]),
+        weaknesses=_list(r["weaknesses"]), cta=r["cta"], running_days=r["running_days"],
+        evidence=r["evidence"], notes=r["notes"],
     )

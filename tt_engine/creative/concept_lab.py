@@ -41,6 +41,8 @@ from ..validation.framework import MEANINGFUL_SPEND
 from .category_styles import CategoryStyle, style_for
 from .compliance import DISCLOSURE, ComplianceReport, review_text
 
+Rivals = list[tuple[str, str]]      # (competitor, a line from their ad)
+
 DEFAULT_N = 12
 MAX_N = 20
 HOOKS_PER_CONCEPT = 3
@@ -694,9 +696,8 @@ def _rank(values: list[str], verdicts: dict[str, _Verdict]) -> list[str]:
     return win + mid + lose
 
 
-def _winning_videos(db: Database, product_id: str) -> list:
-    from ..performance.ledger import product_result
-    result = product_result(db, product_id)
+def _winning_videos(results, product_id: str) -> list:
+    result = next((r for r in results if r.product.id == product_id), None)
     if result is None:
         return []
     out = []
@@ -712,7 +713,10 @@ def _winning_videos(db: Database, product_id: str) -> list:
 
 
 # ── generation ────────────────────────────────────────────────────────────────────
-def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet:
+def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N,
+                results=None) -> ConceptSet:
+    """`results` is an optional precomputed `portfolio(db)`, to save recomputing it
+    when building concepts for many products at once."""
     product = db.get_product(product_id)
     if product is None:
         raise ValueError(f"no product '{product_id}'")
@@ -726,10 +730,13 @@ def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet
 
     # What to learn from: this product first, else your other products (styles and
     # hooks carry over; angles and benefits are product-specific, so they don't).
-    learnings = learn(db, product_id)
+    if results is None:
+        from ..performance.ledger import portfolio
+        results = portfolio(db)
+    learnings = learn(db, product_id, results=results)
     scope = "this product"
     if not any(learnings.stats.values()):
-        others = learn(db)
+        others = learn(db, results=results)
         if any(others.stats.values()):
             learnings, scope = others, "your other products"
         else:
@@ -755,7 +762,14 @@ def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet
         eligible.remove("before_after")
         skipped.append("before/after: only when the change is real and you'll film both "
                        f"sides. Mark it with `concepts {product_id} --before-after`.")
-    first = [s for s in _CATEGORY_FIRST.get(cat.key, ()) if s in eligible]
+    # Competitor teardowns: their lines feed the copy guard, formats from their
+    # long-running ads go first among untested styles, objections become notes.
+    from ..research.teardowns import analyze as _analyze_rivals
+    intel = _analyze_rivals(db, product_id, facts)
+    rivals: Rivals = intel.competitor_lines()
+    proven = [f for f, _ in intel.long_run_formats if f in eligible]
+    first = proven + [s for s in _CATEGORY_FIRST.get(cat.key, ())
+                      if s in eligible and s not in proven]
     order = first + [s for s in eligible if s not in first]
 
     style_v = {s: _verdict(learnings, "style", s) for s in order}
@@ -765,7 +779,7 @@ def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet
     # Plan the slots: variations of winning videos, then each style once (winners,
     # then untested, then losers), then extra slots for winners.
     plan: list[tuple[int, str, Optional[object]]] = []
-    videos = _winning_videos(db, product_id) if scope == "this product" else []
+    videos = _winning_videos(results, product_id) if scope == "this product" else []
     for v in videos[:max(1, n // 6)]:
         if v.tags["style"] in order:
             plan.append((0, v.tags["style"], v))
@@ -775,8 +789,9 @@ def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet
         plan.append((1 if kind == "winner" else 3 if kind == "loser" else 2, s, None))
     winners = [s for s in ranked if style_v[s].kind == "winner"]
     favorites = [s for s in _PRIOR_FAVORITES if s in order]
-    pool = winners or favorites + [s for s in order if s not in favorites
-                                   and style_v[s].kind != "loser"]
+    pool = winners or proven + [s for s in favorites if s not in proven] + [
+        s for s in order if s not in favorites and s not in proven
+        and style_v[s].kind != "loser"]
     i = 0
     while len(plan) < n and pool:
         plan.append((1 if winners else 2, pool[i % len(pool)], "extra"))
@@ -826,7 +841,7 @@ def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet
                             video.tags.get("hook_type") if video is not None else None)
         picked: list[tuple[str, str]] = []
         for ht in types:                        # unused wording first, best type first
-            text = _pick_hook(style, cat, ht, local, used)
+            text = _pick_hook(style, cat, ht, local, used, rivals)
             if text is not None:
                 picked.append((ht, text))
                 used.add(text.lower())
@@ -837,7 +852,7 @@ def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet
         for ht in spare:                        # the style's types are used up
             if len(picked) == HOOKS_PER_CONCEPT:
                 break
-            text = _pick_hook(style, cat, ht, local, used)
+            text = _pick_hook(style, cat, ht, local, used, rivals)
             if text is not None:
                 picked.append((ht, text))
                 used.add(text.lower())
@@ -845,7 +860,7 @@ def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet
             if len(picked) == HOOKS_PER_CONCEPT:
                 break
             if all(ht != t for t, _ in picked):
-                text = _pick_hook(style, cat, ht, local, set())
+                text = _pick_hook(style, cat, ht, local, set(), rivals)
                 if text is not None:
                     picked.append((ht, text))
         hooks = [HookVersion(f"{concept_id}-H{k}", ht, text,
@@ -866,13 +881,18 @@ def concept_lab(db: Database, product_id: str, n: int = DEFAULT_N) -> ConceptSet
         concept = Concept(
             id=concept_id, style=style, presenter=presenter, angle=angle[0],
             benefit=lead_benefit, group=group,
-            why=_why(group, style, video, style_v[style], scope, source == "extra"),
+            why=_why(group, style, video, style_v[style], scope, source == "extra",
+                     style in proven),
             length=spec.length, hooks=hooks, problem_line=problem_line,
             problem_shot=spec.problem_shot, demo=_demo(style, cat, presenter),
             benefits=benefit_lines, buy_now=bn_line, buy_now_note=bn_note, cta=cta,
             notes=_notes(style, cat, presenter, types),
         )
-        concept.compliance = [review_text(line) for line in concept.ad_lines]
+        if intel.objections:
+            concept.notes.insert(1, "Buyers object to this on competitors' ads: "
+                                 + "; ".join(o for o, _ in intel.objections[:3])
+                                 + ". Answer one on camera before the CTA.")
+        concept.compliance = [_review(line, rivals) for line in concept.ad_lines]
         concepts.append(concept)
 
     price_line = (f"${price:.2f} (yours)" if price_yours
@@ -904,17 +924,28 @@ def _hook_types(style: str, cat: CategoryStyle, angle: str, verdicts: dict[str, 
     return lead + rest
 
 
+def _review(line: str, rivals: Rivals) -> ComplianceReport:
+    """The compliance sweep, plus the copy guard against competitors' lines."""
+    from ..research.teardowns import too_close
+    report = review_text(line)
+    hit = too_close(line, rivals) if rivals else None
+    if hit:
+        who, theirs, ratio = hit
+        report.issues.append(f"{ratio:.0%} like {who}'s line \"{theirs}\": write your own")
+    return report
+
+
 def _pick_hook(style: str, cat: CategoryStyle, hook_type: str, slots: dict[str, str],
-               used: set[str]) -> Optional[str]:
+               used: set[str], rivals: Optional[Rivals] = None) -> Optional[str]:
     """The first template of this type that fits in 10 words, passes the compliance
-    sweep and isn't already in the set. None when they're all used."""
+    sweep and the copy guard, and isn't already in the set. None when they're all used."""
     candidates = list(_STYLE_HOOKS.get(style, {}).get(hook_type, ()))
     if hook_type == "curiosity":
         candidates += list(_CATEGORY_HOOKS.get(cat.key, ()))
     candidates += list(_HOOKS[hook_type])
     for template in candidates:
         text = _fill(template, slots)
-        if _words(text) > MAX_HOOK_WORDS or not review_text(text).ok:
+        if _words(text) > MAX_HOOK_WORDS or not _review(text, rivals or []).ok:
             continue
         if text.lower() not in used:
             return text
@@ -965,8 +996,10 @@ def _notes(style: str, cat: CategoryStyle, presenter: str, types: list[str]) -> 
 
 
 def _why(group: int, style: str, video, verdict: _Verdict, scope: str,
-         extra: bool) -> str:
+         extra: bool, proven: bool = False) -> str:
     label = STYLE_LABEL[style]
+    rival = (" Competitors' ads that ran 14+ days use this format: make your own "
+             "version, not a copy." if proven else "")
     if group == 0 and video is not None:
         c = video.contribution
         made = f"contribution ${c:+,.0f}" if c is not None else "a SCALE verdict"
@@ -981,12 +1014,14 @@ def _why(group: int, style: str, video, verdict: _Verdict, scope: str,
                 "hooks, then drop it if it loses again.")
     if verdict.kind == "thin":
         return f"{label}: {verdict.text} on {scope}."
+    if extra and proven:
+        return f"Extra {label} slot.{rival}"
     if extra:
         return (f"Extra {label} slot: product demos and problem → solution are the usual "
                 "starting point on TikTok Shop. A starting guess, not your data.")
     if not scope:
-        return f"No results yet. {label} is in the first round so the engine can learn."
-    return f"{label} isn't tested on {scope} yet. One slot so the engine can learn."
+        return f"No results yet. {label} is in the first round so the engine can learn.{rival}"
+    return f"{label} isn't tested on {scope} yet. One slot so the engine can learn.{rival}"
 
 
 # ── saving ────────────────────────────────────────────────────────────────────────
